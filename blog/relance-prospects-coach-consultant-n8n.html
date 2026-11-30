@@ -1,0 +1,27 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coachs et consultants : un workflow n8n pour obtenir plus d&#x27;appels découverte</title><meta name="description" content="Les coachs et consultants perdent des prospects chauds entre la demande et l&#x27;appel découverte. Voici un workflow n8n simple qui répond tout de suite, envoie le lien de réservation et relance deux fois."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/relance-prospects-coach-consultant-n8n.html">
+<meta property="og:title" content="Coachs et consultants : un workflow n8n pour obtenir plus d&#x27;appels découverte"><meta property="og:description" content="Les coachs et consultants perdent des prospects chauds entre la demande et l&#x27;appel découverte. Voici un workflow n8n simple qui répond tout de suite, envoie le lien de réservation et relance deux fois."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Coachs et consultants : un workflow n8n pour obtenir plus d'appels d\u00e9couverte","datePublished":"2026-11-30","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Coachs et consultants : un workflow n8n pour obtenir plus d&#x27;appels découverte</h1><p class="meta">2026-11-30 · Lead2Min</p><p>Pour un coach ou un consultant, l'appel découverte, c'est la vente. Le problème : une demande arrive pendant une séance, vous répondez quatre heures plus tard, et la personne est passée à autre chose. Une petite automatisation <strong>n8n</strong> comble ce trou.</p>
+<h2>Le flux</h2><ol>
+<li><strong>Formulaire → Webhook</strong> : nom, e-mail, besoin, fourchette de budget (facultatif).</li>
+<li><strong>Étape IA</strong> (facultative, Gemini ou OpenAI via HTTP) : deux phrases personnelles qui reprennent l'objectif de la personne. Cadrez-la : pas de promesse de résultat, pas de prix.</li>
+<li><strong>E-mail</strong> avec votre lien d'agenda (les offres gratuites de Cal.com ou Calendly suffisent).</li>
+<li><strong>Journal Google Sheets</strong> avec le statut <code>new</code>.</li>
+<li><strong>Relances</strong> : J+1 (« avez-vous vu le lien ? ») et J+3 (une ressource utile et courte), puis stop. Passez le statut à <code>booked</code> ou <code>answered</code> pour arrêter la séquence.</li></ol>
+<h2>Ce qui compte plus que l'outil</h2><ul>
+<li>Écrivez les relances comme une personne, pas comme une newsletter : court, une question, un lien.</li>
+<li>Deux relances suffisent. Au-delà, ça devient de la pression.</li>
+<li>Laissez toujours une façon simple de dire « pas maintenant ».</li></ul>
+<div class="box"><strong>Version prête à l'emploi :</strong> le pack Lead2Min « Services Locaux » fait exactement cela pour cabinets, coachs et artisans : réponse immédiate avec lien de réservation ou vérification de zone par code postal, alerte Telegram, relances J+1 / J+3, modèles de tableau et guide FR/EN. Paiement unique de 19 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

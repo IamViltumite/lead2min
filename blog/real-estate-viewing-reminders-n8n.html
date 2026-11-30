@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automate real-estate viewing reminders with n8n and Google Sheets</title><meta name="description" content="Reduce no-shows: send automatic email reminders 24 h and 2 h before each property viewing with a free n8n workflow and a Google Sheet."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/real-estate-viewing-reminders-n8n.html">
+<meta property="og:title" content="Automate real-estate viewing reminders with n8n and Google Sheets"><meta property="og:description" content="Reduce no-shows: send automatic email reminders 24 h and 2 h before each property viewing with a free n8n workflow and a Google Sheet."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Automate real-estate viewing reminders with n8n and Google Sheets","datePublished":"2026-11-30","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Automate real-estate viewing reminders with n8n and Google Sheets</h1><p class="meta">2026-11-30 · Lead2Min</p><p>No-shows at viewings cost agents hours every week. A reminder the day before and a couple of hours before is a simple fix, and with <strong>n8n</strong> plus a Google Sheet it costs nothing to run.</p>
+<h2>The sheet</h2><p>One tab called <code>Viewings</code> with columns: <code>viewingId, name, email, phone, lang, address, startAt, status, reminded24, reminded2</code>. Write <code>startAt</code> in ISO format with a time zone (<code>2026-12-05T14:00:00+01:00</code>) so the maths is never ambiguous.</p>
+<h2>The workflow</h2><ol>
+<li><strong>Schedule Trigger</strong> every hour.</li>
+<li><strong>Google Sheets: read</strong> the Viewings tab.</li>
+<li><strong>Code node</strong>: for each row, compute hours left. If less than 24 h and <code>reminded24</code> is empty, prepare the 24 h message; if less than 2 h and <code>reminded2</code> is empty, prepare the 2 h message. Skip rows whose status is <code>cancelled</code> or <code>done</code>, and viewings already in the past.</li>
+<li><strong>Send Email</strong> with the address, time and a phone number to call if plans change.</li>
+<li><strong>Google Sheets: update</strong> (match on <code>viewingId</code>) to set <code>reminded24</code> / <code>reminded2</code>, so a reminder is never sent twice.</li></ol>
+<h2>Tips</h2><ul><li>Write the message in the visitor's language (<code>lang</code> column) — easy win for bilingual markets.</li>
+<li>Prepare an SMS text in the same Code node; you can plug an SMS provider later.</li>
+<li>Same workflow, second branch: email new listings to buyers whose criteria match (city, type, budget, rooms).</li></ul>
+<div class="box"><strong>Ready-made version:</strong> the Lead2Min Real-Estate Pack contains this workflow (viewing reminders + new-listing alerts), the 3 sheet templates and a FR/EN setup guide. One-time $19.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

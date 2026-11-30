@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://iamviltumite.github.io/lead2min/sitemap.xml

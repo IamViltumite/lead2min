@@ -1,0 +1,190 @@
+{
+ "name": "Lead2Min FREE — Instant lead acknowledgement (FR/EN)",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "lead-ack",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "a1",
+   "name": "New lead (webhook)",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "lead2min-free-ack"
+  },
+  {
+   "parameters": {
+    "jsCode": "// EDIT THESE 4 LINES\nconst BUSINESS = 'Your Business', AGENT = 'Alex', FROM = 'contact@example.com', BOOKING = 'https://cal.com/your-link';\n// Accepts JSON or form posts; English or French field names.\nconst raw = $input.first().json; const b = raw.body && typeof raw.body === 'object' ? raw.body : raw;\nconst pick = (...k) => { for (const x of k) if (b[x] != null && String(b[x]).trim() !== '') return String(b[x]).trim(); return ''; };\nconst name = pick('name','nom','full_name','firstName','prenom','prénom');\nconst email = pick('email','e-mail','mail');\nconst message = pick('message','demande','msg','comments');\nif (!email || !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) return [{ json: { ok: false, error: 'missing or invalid email' } }];\n// Simple language guess: French if the message/name contains common French words or accents.\nconst fr = /\\b(bonjour|merci|je|vous|nous|appartement|maison|visite|prix|est-ce)\\b|[éèàçù]/i.test(message + ' ' + name);\nconst first = (name.split(' ')[0] || '').trim();\nconst subject = fr ? `Merci pour votre message — ${BUSINESS}` : `Thanks for your message — ${BUSINESS}`;\nconst body = fr\n ? `Bonjour${first ? ' ' + first : ''},\\n\\nMerci pour votre message, nous l'avons bien reçu. ${AGENT} vous répond personnellement très vite.\\n\\nSi vous le souhaitez, vous pouvez déjà réserver un créneau ici : ${BOOKING}\\n\\nBien cordialement,\\n${AGENT} — ${BUSINESS}`\n : `Hi${first ? ' ' + first : ''},\\n\\nThanks for your message, we've got it. ${AGENT} will get back to you personally very soon.\\n\\nIf you like, you can already book a time here: ${BOOKING}\\n\\nBest regards,\\n${AGENT} — ${BUSINESS}`;\nreturn [{ json: { ok: true, name, email, message, lang: fr ? 'fr' : 'en', fromEmail: FROM, subject, body } }];"
+   },
+   "id": "a2",
+   "name": "Build reply (edit me)",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose"
+     },
+     "conditions": [
+      {
+       "id": "c1",
+       "leftValue": "={{ $json.ok }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "a3",
+   "name": "Valid email?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    440,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "fromEmail": "={{ $json.fromEmail }}",
+    "toEmail": "={{ $json.email }}",
+    "subject": "={{ $json.subject }}",
+    "emailFormat": "text",
+    "text": "={{ $json.body }}",
+    "options": {}
+   },
+   "id": "a4",
+   "name": "Email the lead",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    660,
+    -100
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ ok: true, lang: $('Build reply (edit me)').item.json.lang }) }}",
+    "options": {}
+   },
+   "id": "a5",
+   "name": "Respond OK",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    880,
+    -100
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json) }}",
+    "options": {
+     "responseCode": 400
+    }
+   },
+   "id": "a6",
+   "name": "Respond error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    660,
+    100
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## Free Lead2Min template\nEvery form lead gets a polite FR/EN reply in seconds, even at night.\n1. Edit the 4 lines in **Build reply (edit me)**\n2. Add SMTP (or Gmail) credentials to **Email the lead**\n3. POST `{name, email, message}` to the webhook\n\nWant AI replies, lead scoring, a Google Sheet log, hot-lead alerts and 24 h / 72 h follow-ups? See the full Lead2Min pack.",
+    "height": 260,
+    "width": 420
+   },
+   "id": "a7",
+   "name": "Note",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    0,
+    -320
+   ]
+  }
+ ],
+ "connections": {
+  "New lead (webhook)": {
+   "main": [
+    [
+     {
+      "node": "Build reply (edit me)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build reply (edit me)": {
+   "main": [
+    [
+     {
+      "node": "Valid email?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Valid email?": {
+   "main": [
+    [
+     {
+      "node": "Email the lead",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Email the lead": {
+   "main": [
+    [
+     {
+      "node": "Respond OK",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "pinData": {}
+}

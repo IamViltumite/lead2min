@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lead2Min — Every lead answered in 2 minutes</title>
+<meta name="description" content="AI automation that replies to every new lead in under 2 minutes, scores it, logs it and follows up — built in your own tools.">
+<style>
+:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--acc2:#e9f5ef}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.logo{font-weight:800;letter-spacing:-.02em}.logo b{color:var(--acc)}
+.lang button{border:1px solid var(--line);background:#fff;padding:6px 10px;border-radius:8px;cursor:pointer;font-weight:600}
+.lang button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.hero{padding:56px 0 40px}h1{font-size:clamp(30px,5vw,48px);line-height:1.1;letter-spacing:-.03em;margin:0 0 16px;max-width:760px}
+.sub{font-size:19px;color:var(--mute);max-width:640px;margin:0 0 28px}
+.cta{display:inline-block;background:var(--acc);color:#fff;text-decoration:none;padding:13px 20px;border-radius:10px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:24px 0 48px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--mute)}
+h2{font-size:26px;letter-spacing:-.02em;margin:48px 0 8px}
+.steps{counter-reset:s;list-style:none;padding:0}.steps li{counter-increment:s;padding:12px 0 12px 44px;position:relative;border-bottom:1px solid var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:10px;width:30px;height:30px;border-radius:50%;background:var(--acc2);color:var(--acc);font-weight:800;display:grid;place-items:center}
+.price{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:20px 0}
+.price .card.best{border:2px solid var(--acc)}.amt{font-size:32px;font-weight:800;margin:6px 0}
+.demo{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;margin:20px 0 60px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}input,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.demo button{margin-top:14px;background:var(--ink);color:#fff;border:0;padding:12px 18px;border-radius:10px;font-weight:700;cursor:pointer}
+pre{white-space:pre-wrap;background:var(--acc2);padding:14px;border-radius:10px;font:14px/1.5 ui-monospace,Consolas,monospace;display:none}
+.note{font-size:13px;color:var(--mute)}footer{border-top:1px solid var(--line);padding:24px 0;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="logo">Lead<b>2</b>Min</div><div class="lang"><button data-l="en" class="on">EN</button> <button data-l="fr">FR</button></div></header>
+
+<section class="hero">
+<h1 data-i="h1">Every lead answered in under 2 minutes. Even at 11 PM.</h1>
+<p class="sub" data-i="sub">Ready-to-import n8n templates that reply to each new inquiry with AI, score it, log it in Google Sheets and follow up. Set up in about 20 minutes. One-time price, no subscription.</p>
+<a class="cta" href="#buy" data-i="cta">Get the template pack — $29</a>
+</section>
+
+<div class="grid">
+<div class="card"><h3 data-i="f1t">Instant personal reply</h3><p data-i="f1">Answers their question in your tone and invites them to book. French, English, Arabic.</p></div>
+<div class="card"><h3 data-i="f2t">Lead score + summary</h3><p data-i="f2">Each lead rated 1–10 with a one-line summary so you call the right people first.</p></div>
+<div class="card"><h3 data-i="f3t">Hot-lead alerts</h3><p data-i="f3">Serious buyers pushed to your phone the moment they arrive.</p></div>
+<div class="card"><h3 data-i="f4t">Automatic follow-ups</h3><p data-i="f4">No answer after a day? A polite follow-up goes out on its own.</p></div>
+</div>
+
+<h2 data-i="how">How it works</h2>
+<ol class="steps">
+<li data-i="s1">Buy and download the pack (2 n8n workflows + sheet template + FR/EN setup guide).</li>
+<li data-i="s2">Import into your n8n, fill one Config node, connect Gmail/SMTP, Google Sheets and Telegram.</li>
+<li data-i="s3">Point your website form at the webhook. Every new lead now gets an answer in under 2 minutes.</li>
+</ol>
+
+<h2 id="buy" data-i="pr">One-time price, instant download</h2>
+<div class="price">
+<div class="card best"><h3 data-i="p1t">AI Lead Follow-up Pack</h3><div class="amt">$29</div><p data-i="p1">Instant AI reply (FR/EN) · lead score · Google Sheet log · Telegram hot-lead alerts · 24 h / 72 h follow-ups · setup guide FR/EN · tested on n8n 2.x</p><p style="margin-top:14px"><a class="cta" id="paylink" href="#" data-i="buy">Buy with PayPal or card</a></p><p class="note" data-i="buyn">Secure checkout by PayPal. Download link shown right after payment.</p></div>
+<div class="card"><h3 data-i="p2t">Real-Estate Pack</h3><div class="amt">$19</div><p data-i="p2">Viewing reminders 24 h + 2 h before (FR/EN) · new-listing alerts emailed to matching buyers (city, type, budget, rooms) · 3 sheet templates · setup guide FR/EN · no AI key needed</p><p style="margin-top:14px"><a class="cta" id="paylink2" href="#" data-i="buy">Buy with PayPal or card</a></p></div>
+<div class="card"><h3 data-i="p3t">Local Services Pack</h3><div class="amt">$19</div><p data-i="p3">For clinics, coaches and trades · instant reply with booking link or service-area check by postcode (FR/EN) · Telegram alert · day 1 / day 3 follow-ups · 2 sheet templates · setup guide FR/EN · no AI key needed</p><p style="margin-top:14px"><a class="cta" id="paylink3" href="#" data-i="buy">Buy with PayPal or card</a></p></div>
+</div>
+
+<h2 id="demo" data-i="dt">Try the demo</h2>
+<div class="demo">
+<p class="note" data-i="dn">Send a sample inquiry as if you were a customer. You'll see the reply the automation would send.</p>
+<label data-i="ln">Name</label><input id="n" value="Karim Benali">
+<label data-i="lm">Message</label><textarea id="m" rows="3">Bonjour, je cherche un appartement 3 pièces à Lyon, budget 350 000 €. Est-ce possible de visiter cette semaine ?</textarea>
+<button id="go" data-i="go">Send inquiry</button>
+<pre id="out"></pre>
+</div>
+
+<h2 id="contact" data-i="ct">Questions?</h2>
+<p data-i="ctp">Licence: one business / one n8n instance per purchase. Requires n8n (cloud or free self-hosted).</p>
+</div>
+<footer><div class="wrap">© 2026 Lead2Min · <a href="blog/index.html">Guides / Articles</a> · <a href="free/lead2min-free-instant-ack.json" download>Free n8n template</a></div></footer>
+
+<script>
+// DEMO_WEBHOOK: set to the n8n production webhook URL when hosted; empty = offline demo.
+const DEMO_WEBHOOK = "";
+// PAYPAL_LINK: paste the PayPal payment link here (PayPal → Payment Links). Empty = button disabled.
+const PAYPAL_LINK = "https://www.paypal.com/ncp/payment/9HFAUNCEUBCT6";
+// PAYPAL_LINK_RE: PayPal payment link for the $19 Real-Estate Pack. Empty = button disabled.
+const PAYPAL_LINK_RE = "";
+// PAYPAL_LINK_LS: PayPal payment link for the $19 Local Services Pack. Empty = button disabled.
+const PAYPAL_LINK_LS = "";
+[["paylink",PAYPAL_LINK],["paylink2",PAYPAL_LINK_RE],["paylink3",PAYPAL_LINK_LS]].forEach(([id,u])=>{const pl=document.getElementById(id);if(!pl)return;if(u){pl.href=u}else{pl.style.opacity=.5;pl.onclick=e=>{e.preventDefault();alert("Checkout opens soon.")}}})
+const fr = {h1:"Chaque prospect reçoit une réponse en moins de 2 minutes. Même à 23 h.",sub:"Des modèles n8n prêts à importer : réponse IA à chaque demande, score, enregistrement dans Google Sheets et relances. Installation en 20 minutes environ. Prix unique, sans abonnement.",cta:"Obtenir le pack — 29 $",f1t:"Réponse personnalisée immédiate",f1:"Répond à sa question avec votre ton et propose un rendez-vous. Français, anglais, arabe.",f2t:"Score + résumé",f2:"Chaque prospect noté de 1 à 10 avec un résumé, pour appeler les bons en premier.",f3t:"Alertes prospects chauds",f3:"Les acheteurs sérieux arrivent directement sur votre téléphone.",f4t:"Relances automatiques",f4:"Pas de réponse après un jour ? Une relance polie part toute seule.",how:"Comment ça marche",s1:"Achetez et téléchargez le pack (2 workflows n8n + modèle de tableau + guide FR/EN).",s2:"Importez dans n8n, remplissez un nœud Config, connectez Gmail/SMTP, Google Sheets et Telegram.",s3:"Reliez votre formulaire au webhook. Chaque prospect reçoit une réponse en moins de 2 minutes.",pr:"Prix unique, téléchargement immédiat",p1t:"Pack Suivi IA des prospects",p1:"Réponse IA immédiate (FR/EN) · score · Google Sheet · alertes Telegram · relances 24 h / 72 h · guide FR/EN · testé sur n8n 2.x",buy:"Acheter avec PayPal ou carte",buyn:"Paiement sécurisé par PayPal. Lien de téléchargement affiché après le paiement.",p2t:"Pack Immobilier",soon:"Bientôt",p2:"Rappels de visite 24 h + 2 h avant (FR/EN) · alertes nouveaux biens envoyées aux acheteurs correspondants (ville, type, budget, pièces) · 3 modèles de tableau · guide FR/EN · sans clé IA",p3t:"Pack Services Locaux",p3:"Pour cabinets, coachs et artisans · réponse immédiate avec lien de réservation ou vérification de zone par code postal (FR/EN) · alerte Telegram · relances J+1 / J+3 · 2 modèles de tableau · guide FR/EN · sans clé IA",dt:"Essayez la démo",dn:"Envoyez une demande comme si vous étiez un client. Vous verrez la réponse envoyée par l'automatisation.",ln:"Nom",lm:"Message",go:"Envoyer la demande",ct:"Questions ?",ctp:"Licence : une entreprise / une instance n8n par achat. Nécessite n8n (cloud ou auto-hébergé gratuit)."};
+const en = {};document.querySelectorAll('[data-i]').forEach(e=>en[e.dataset.i]=e.textContent);
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{const d=b.dataset.l==='fr'?fr:en;document.documentElement.lang=b.dataset.l;document.querySelectorAll('[data-i]').forEach(e=>{if(d[e.dataset.i])e.textContent=d[e.dataset.i]});document.querySelectorAll('.lang button').forEach(x=>x.classList.toggle('on',x===b))});
+document.getElementById('go').onclick=async()=>{const out=document.getElementById('out');out.style.display='block';out.textContent='…';const name=document.getElementById('n').value,message=document.getElementById('m').value;
+ if(DEMO_WEBHOOK){try{const r=await fetch(DEMO_WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,message,source:'lead2min demo'})});const j=await r.json();out.textContent=`Score: ${j.score}/10 · ${j.intent}\n\nSubject: ${j.replySubject}\n\n${j.replyBody}`;return}catch(e){}}
+ const isFr=/bonjour|je |merci|visite|appartement/i.test(message),first=name.split(' ')[0];
+ out.textContent=isFr?`Score : 8/10 · achat\n\nObjet : Votre recherche de 3 pièces à Lyon\n\nBonjour ${first},\n\nMerci pour votre message ! Nous avons bien noté votre recherche d'un 3 pièces à Lyon avec un budget de 350 000 €. Deux questions rapides : quel quartier préférez-vous, et avez-vous déjà un accord de financement ?\n\nPour organiser une visite cette semaine, choisissez un créneau ici : [lien de réservation]\n\nÀ très vite,\nSarah — Agence Immobilière Démo\n\n(Exemple de démonstration hors ligne)`:`Score: 7/10 · inquiry\n\nSubject: Thanks for reaching out, ${first}!\n\nHi ${first},\n\nThanks for your message — we've received it and will help right away. Could you tell us your preferred area and timeline?\n\nBook a call here: [booking link]\n\nTalk soon,\nSarah — Demo Agency\n\n(Offline demo example)`};
+</script>
+</body>
+</html>
