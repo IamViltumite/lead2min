@@ -1,0 +1,51 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Savoir d&#x27;où vient chaque prospect : paramètres UTM et site d&#x27;origine dans Google Sheets avec n8n</title><meta name="description" content="Récupérez utm_source, utm_campaign et le site d&#x27;origine dans des champs cachés du formulaire, nettoyez-les dans un nœud Code n8n et enregistrez une colonne source propre dans Google Sheets, pour savoir quel canal apporte vraiment des demandes. Gratuit, sans outil d&#x27;analyse."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/suivre-source-prospects-utm-google-sheets-n8n.html">
+<meta property="og:title" content="Savoir d&#x27;où vient chaque prospect : paramètres UTM et site d&#x27;origine dans Google Sheets avec n8n"><meta property="og:description" content="Récupérez utm_source, utm_campaign et le site d&#x27;origine dans des champs cachés du formulaire, nettoyez-les dans un nœud Code n8n et enregistrez une colonne source propre dans Google Sheets, pour savoir quel canal apporte vraiment des demandes. Gratuit, sans outil d&#x27;analyse."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Savoir d'o\u00f9 vient chaque prospect : param\u00e8tres UTM et site d'origine dans Google Sheets avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Savoir d&#x27;où vient chaque prospect : paramètres UTM et site d&#x27;origine dans Google Sheets avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>La plupart des petites entreprises ne savent pas répondre à une question simple : quel canal a apporté les dix dernières demandes ? Les outils d'analyse comptent les visites, pas les prospects. Quelques champs cachés et un nœud Code n8n mettent la réponse à côté de chaque prospect dans votre tableau.</p>
+<h2>Étape 1 : ajouter quatre champs cachés au formulaire</h2>
+<p><code>&lt;input type="hidden" name="utm_source"&gt;</code>, puis la même chose pour <code>utm_medium</code>, <code>utm_campaign</code> et <code>referrer</code>.</p>
+<h2>Étape 2 : les remplir sur la page</h2>
+<p>Collez ce script avant <code>&lt;/body&gt;</code>. Il garde les valeurs dans <code>sessionStorage</code>, donc elles restent si le visiteur arrive sur un article et remplit le formulaire deux pages plus loin.</p>
+<pre><code>&lt;script&gt;
+const p = new URLSearchParams(location.search);
+['utm_source', 'utm_medium', 'utm_campaign'].forEach(k =&gt; { if (p.get(k)) sessionStorage.setItem(k, p.get(k)); });
+if (!sessionStorage.getItem('referrer') &amp;&amp; document.referrer &amp;&amp; !document.referrer.startsWith(location.origin))
+  sessionStorage.setItem('referrer', document.referrer);
+document.querySelectorAll('form').forEach(f =&gt;
+  ['utm_source', 'utm_medium', 'utm_campaign', 'referrer'].forEach(k =&gt; {
+    const v = sessionStorage.getItem(k);
+    if (v &amp;&amp; f.elements[k]) f.elements[k].value = v;
+  }));
+&lt;/script&gt;</code></pre>
+<p>Marquez vos propres liens : un lien dans une publication Facebook devient <code>https://votresite.fr/?utm_source=facebook&amp;utm_medium=social&amp;utm_campaign=decembre</code>. Les publicités reçoivent <code>utm_medium=cpc</code>.</p>
+<h2>Étape 3 : nettoyer les valeurs dans n8n</h2>
+<p>Ajoutez un nœud Code après le Webhook. Il transforme des valeurs désordonnées (<code>Facebook</code>, <code>lm.facebook.com</code>, vide) en une source lisible et un canal.</p>
+<pre><code>const known = { google: 'Google', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn' };
+return $input.all().map(i =&gt; {
+  const b = i.json.body || i.json;
+  let src = String(b.utm_source || '').toLowerCase().trim();
+  if (!src &amp;&amp; b.referrer) { try { src = new URL(b.referrer).hostname.replace(/^www[.]/, ''); } catch (e) {} }
+  const key = Object.keys(known).find(k =&gt; src.includes(k));
+  const source = key ? known[key] : (src || 'Direct');
+  const paid = /cpc|paid|ads/i.test(String(b.utm_medium || ''));
+  return { json: { ...b, source, channel: paid ? 'paid' : (src ? 'organic/referral' : 'direct'), campaign: b.utm_campaign || '' } };
+});</code></pre>
+<p>Résultats : <code>utm_source=Facebook&amp;utm_medium=cpc</code> → Facebook / paid ; un visiteur venu de la recherche Google sans balise → Google / organic/referral ; un lien de portail → son domaine ; rien du tout → Direct.</p>
+<h2>Étape 4 : l'enregistrer</h2>
+<p>Ajoutez les colonnes <code>source</code>, <code>channel</code> et <code>campaign</code> à votre <a href="google-sheets-crm-prospects-n8n.html">tableau de prospects Google Sheets</a>. Le <a href="rapport-hebdomadaire-prospects-email-n8n.html">rapport hebdomadaire</a> pourra alors compter les prospects par source.</p>
+<h2>Rester transparent</h2><ul>
+<li>Vous enregistrez seulement l'origine de la visite, rien de plus que ce que la personne a saisi. Mentionnez l'usage des données du formulaire dans votre politique de confidentialité.</li>
+<li>Direct n'est pas un canal : beaucoup de Direct signifie souvent des liens non balisés. Balisez tous les liens que vous contrôlez.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
