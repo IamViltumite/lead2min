@@ -1,0 +1,41 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bloquer le spam du formulaire de contact avec n8n : champ piège, délai et liens avant qu&#x27;un prospect vous arrive</title><meta name="description" content="Un filtre n8n gratuit qui écarte les envois de robots grâce à un champ piège caché, un délai minimum de saisie et un comptage des liens, pour que vos réponses automatiques et alertes ne partent qu&#x27;aux vraies personnes. Sans captcha ni outil payant."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/bloquer-spam-formulaire-contact-n8n.html">
+<meta property="og:title" content="Bloquer le spam du formulaire de contact avec n8n : champ piège, délai et liens avant qu&#x27;un prospect vous arrive"><meta property="og:description" content="Un filtre n8n gratuit qui écarte les envois de robots grâce à un champ piège caché, un délai minimum de saisie et un comptage des liens, pour que vos réponses automatiques et alertes ne partent qu&#x27;aux vraies personnes. Sans captcha ni outil payant."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Bloquer le spam du formulaire de contact avec n8n : champ pi\u00e8ge, d\u00e9lai et liens avant qu'un prospect vous arrive","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Bloquer le spam du formulaire de contact avec n8n : champ piège, délai et liens avant qu&#x27;un prospect vous arrive</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Dès que votre formulaire déclenche une réponse immédiate et une alerte sur le téléphone, le spam coûte cher : chaque envoi de robot écrit à une fausse adresse et vous dérange pour rien. Trois contrôles simples dans un seul nœud Code n8n en arrêtent la plupart, sans captcha qui gêne les vrais visiteurs.</p>
+<h2>Étape 1 : ajouter deux champs cachés au formulaire</h2><ul>
+<li>Un <strong>champ piège</strong> texte nommé <code>website</code>, masqué en CSS (<code>style="display:none"</code>) avec <code>tabindex="-1"</code> <code>autocomplete="off"</code>. Les visiteurs ne le voient pas ; beaucoup de robots remplissent tous les champs.</li>
+<li>Un champ caché <code>startedAt</code>, rempli par une ligne de JavaScript au chargement de la page : <code>form.startedAt.value = Date.now();</code></li></ul>
+<h2>Étape 2 : le nœud Code (juste après le Webhook)</h2>
+<pre><code>const maintenant = Date.now();
+return $input.all().map(i =&gt; {
+  const b = i.json.body || i.json;
+  const raisons = [];
+  if (b.website) raisons.push('piege');
+  const t = Number(b.startedAt);
+  if (!t || maintenant - t &lt; 3000) raisons.push('trop-rapide');
+  const liens = (String(b.message || '').match(/https?:/gi) || []).length;
+  if (liens &gt; 1) raisons.push('liens');
+  if (!/^[^\s@]+@[^\s@]+[.][^\s@]+$/.test(String(b.email || '').trim())) raisons.push('email-invalide');
+  return { json: { ...b, spam: raisons.length &gt; 0, raisonsSpam: raisons.join(',') } };
+});</code></pre>
+<p>Une personne met plus de 3 secondes à saisir un nom, un e-mail et un message. Les robots envoient souvent instantanément, ou sans heure de départ.</p>
+<h2>Étape 3 : aiguiller avec un nœud IF</h2><ol>
+<li><strong>IF</strong> <code>{{ $json.spam }}</code> est vrai → <strong>Google Sheets → Append Row</strong> dans un onglet <code>spam</code> (gardez-le une semaine pour vérifier qu'aucun vrai prospect n'y tombe), puis arrêt.</li>
+<li>Faux → le circuit normal : <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique immédiate</a>, enregistrement du prospect et <a href="alerte-telegram-prospect-chaud-n8n.html">alerte prospect chaud</a>.</li></ol>
+<h2>Régler sans exagérer</h2><ul>
+<li>Regardez l'onglet spam une fois par semaine. Si un vrai prospect s'y trouve, lisez <code>raisonsSpam</code> et assouplissez cette règle-là.</li>
+<li>Ne bloquez pas des pays entiers ni les adresses Gmail : les vrais clients les utilisent aussi.</li>
+<li>Répondez aussi au webhook par un 200 normal pour le spam, afin que les robots ne sachent pas quel contrôle les a arrêtés.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

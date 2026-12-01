@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stop contact form spam in n8n: honeypot, timing and link checks before a lead reaches you</title><meta name="description" content="A free n8n filter that drops bot submissions from your contact form with a hidden honeypot field, a minimum fill time and a link count, so your instant replies and alerts only go to real people. No captcha, no paid tool."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/block-contact-form-spam-n8n.html">
+<meta property="og:title" content="Stop contact form spam in n8n: honeypot, timing and link checks before a lead reaches you"><meta property="og:description" content="A free n8n filter that drops bot submissions from your contact form with a hidden honeypot field, a minimum fill time and a link count, so your instant replies and alerts only go to real people. No captcha, no paid tool."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Stop contact form spam in n8n: honeypot, timing and link checks before a lead reaches you","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Stop contact form spam in n8n: honeypot, timing and link checks before a lead reaches you</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Once your form triggers an instant reply and a phone alert, spam becomes expensive: every bot submission sends an email to a fake address and wakes you up for nothing. Three cheap checks in one n8n Code node catch most of it without adding a captcha that annoys real visitors.</p>
+<h2>Step 1: add two hidden fields to the form</h2><ul>
+<li>A <strong>honeypot</strong> text field named <code>website</code>, hidden with CSS (<code>style="display:none"</code>) and <code>tabindex="-1"</code> <code>autocomplete="off"</code>. People never see it; many bots fill every field.</li>
+<li>A hidden <code>startedAt</code> field, filled by one line of JavaScript when the page loads: <code>form.startedAt.value = Date.now();</code></li></ul>
+<h2>Step 2: the Code node (right after the Webhook)</h2>
+<pre><code>const now = Date.now();
+return $input.all().map(i =&gt; {
+  const b = i.json.body || i.json;
+  const reasons = [];
+  if (b.website) reasons.push('honeypot');
+  const t = Number(b.startedAt);
+  if (!t || now - t &lt; 3000) reasons.push('too-fast');
+  const links = (String(b.message || '').match(/https?:/gi) || []).length;
+  if (links &gt; 1) reasons.push('links');
+  if (!/^[^\s@]+@[^\s@]+[.][^\s@]+$/.test(String(b.email || '').trim())) reasons.push('bad-email');
+  return { json: { ...b, spam: reasons.length &gt; 0, spamReasons: reasons.join(',') } };
+});</code></pre>
+<p>A human needs more than 3 seconds to type a name, an email and a message. Bots usually post instantly or with no start time at all.</p>
+<h2>Step 3: route with an IF node</h2><ol>
+<li><strong>IF</strong> <code>{{ $json.spam }}</code> is true → <strong>Google Sheets → Append Row</strong> to a <code>spam</code> tab (keep it for a week to check nothing real was caught), then stop.</li>
+<li>False → your normal path: <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a>, lead log and <a href="n8n-telegram-hot-lead-alert.html">hot-lead alert</a>.</li></ol>
+<h2>Tune it, do not over-tune it</h2><ul>
+<li>Check the spam tab once a week. If a real lead lands there, look at <code>spamReasons</code> and loosen that one rule.</li>
+<li>Do not block whole countries or free email domains: real buyers use Gmail too.</li>
+<li>Answer the webhook with a normal 200 for spam as well, so bots get no signal about which check stopped them.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
