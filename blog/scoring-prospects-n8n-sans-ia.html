@@ -1,0 +1,39 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scoring de prospects simple dans n8n sans IA : chaud, tiède ou froid en un nœud Code</title><meta name="description" content="Notez chaque prospect avec des règles claires dans un nœud Code n8n (budget, délai, téléphone, message), envoyez les prospects chauds vers une alerte immédiate et enregistrez la note dans Google Sheets."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/scoring-prospects-n8n-sans-ia.html">
+<meta property="og:title" content="Scoring de prospects simple dans n8n sans IA : chaud, tiède ou froid en un nœud Code"><meta property="og:description" content="Notez chaque prospect avec des règles claires dans un nœud Code n8n (budget, délai, téléphone, message), envoyez les prospects chauds vers une alerte immédiate et enregistrez la note dans Google Sheets."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Scoring de prospects simple dans n8n sans IA : chaud, ti\u00e8de ou froid en un n\u0153ud Code","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Scoring de prospects simple dans n8n sans IA : chaud, tiède ou froid en un nœud Code</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Toutes les demandes ne méritent pas la même rapidité. Un acheteur avec un budget et une date d'emménagement doit être rappelé en quelques minutes ; un vague « envoyez-moi des infos » peut attendre la séquence d'e-mails. Pas besoin d'IA pour les distinguer : quelques règles transparentes dans un nœud Code n8n suffisent, et chaque note s'explique.</p>
+<h2>Choisissez 4 ou 5 signaux déjà collectés</h2><ul>
+<li><strong>Délai</strong> : « ce mois-ci » ou « urgent » vaut plus que « je regarde ».</li>
+<li><strong>Budget ou taille du projet</strong> indiqué dans le formulaire.</li>
+<li><strong>Téléphone renseigné</strong> : qui laisse son numéro attend souvent un appel.</li>
+<li><strong>Longueur du message</strong> : un message détaillé montre une vraie intention.</li>
+<li><strong>Source</strong> : une recommandation ou une annonce précise vaut souvent mieux qu'une publicité générique.</li></ul>
+<h2>Le nœud Code</h2>
+<pre><code>const l = $json;
+let s = 0;
+if (/urgent|ce mois|rapidement/i.test(l.delai || '')) s += 3;
+if (Number(l.budget) &gt; 0) s += 2;
+if ((l.telephone || '').replace(/\D/g, '').length &gt;= 8) s += 2;
+if ((l.message || '').length &gt; 80) s += 1;
+if (l.source === 'recommandation') s += 2;
+return { ...l, score: s, niveau: s &gt;= 6 ? 'chaud' : s &gt;= 3 ? 'tiede' : 'froid' };</code></pre>
+<h2>Aiguiller selon le niveau</h2><ol>
+<li><strong>Nœud Switch</strong> sur <code>niveau</code>.</li>
+<li><strong>Chaud</strong> : alerte Telegram ou e-mail immédiate pour vous, plus la réponse automatique.</li>
+<li><strong>Tiède</strong> : réponse automatique et relances J+1 / J+3.</li>
+<li><strong>Froid</strong> : réponse automatique seulement, sans relance.</li>
+<li><strong>Google Sheets</strong> : enregistrez <code>score</code> et <code>niveau</code> sur chaque ligne.</li></ol>
+<h2>Ajustez avec vos vrais chiffres</h2><p>Après un mois, triez la feuille par score et comparez avec les prospects devenus clients. Donnez plus de points aux signaux qui annonçaient une vente. Gardez des règles assez courtes pour les relire en dix secondes.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
