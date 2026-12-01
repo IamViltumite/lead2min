@@ -1,0 +1,46 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Normaliser les numéros de téléphone des prospects au format +33 / +212 avec n8n</title><meta name="description" content="Un seul nœud Code n8n transforme 06 12 34 56 78, +33 (0)6… et 0033… en un même +33612345678, ajoute un champ prêt pour WhatsApp et un indicateur de validité. France, Maroc, Belgique. Cas testés inclus."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/normaliser-numeros-telephone-prospects-n8n.html">
+<meta property="og:title" content="Normaliser les numéros de téléphone des prospects au format +33 / +212 avec n8n"><meta property="og:description" content="Un seul nœud Code n8n transforme 06 12 34 56 78, +33 (0)6… et 0033… en un même +33612345678, ajoute un champ prêt pour WhatsApp et un indicateur de validité. France, Maroc, Belgique. Cas testés inclus."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Normaliser les num\u00e9ros de t\u00e9l\u00e9phone des prospects au format +33 / +212 avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Normaliser les numéros de téléphone des prospects au format +33 / +212 avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Les prospects écrivent leur numéro comme ils veulent : <code>06 12 34 56 78</code>, <code>+33 (0)6 12 34 56 78</code>, <code>0033 6.12.34.56.78</code>. Enregistrée telle quelle, la même personne ressemble à trois prospects différents, les liens WhatsApp ne marchent pas et les outils SMS refusent le numéro. Un petit nœud Code n8n règle le problème en convertissant chaque numéro au format international E.164 (<code>+33612345678</code>).</p>
+<h2>Où le placer</h2>
+<p>Juste après votre déclencheur (Webhook, formulaire, Facebook Lead Ads, lecture d'e-mails) et avant l'étape Google Sheets. Tous les nœuds suivants utilisent alors le champ <code>phone</code> propre.</p>
+<h2>Le nœud Code</h2>
+<p>Ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em>. Réglez <code>DEFAULT_CC</code> sur le pays de la plupart de vos prospects : il ne sert que pour les numéros écrits sans indicatif.</p>
+<pre><code>const DEFAULT_CC = '33'; // France. Maroc : '212', Belgique : '32'
+function normPhone(raw, cc = DEFAULT_CC) {
+  const s = String(raw || '').trim();
+  const intl = s.startsWith('+') || s.startsWith('00');
+  let d = s.replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  else if (!intl &amp;&amp; d.startsWith('0')) d = cc + d.slice(1);
+  d = d.replace(/^(33|212|32|41|44)0/, '$1'); // +33 (0)6 ... -&gt; 336...
+  const valid = d.length &gt;= 10 &amp;&amp; d.length &lt;= 15;
+  return { phone: valid ? '+' + d : '', whatsapp: valid ? d : '', phone_valid: valid };
+}
+
+return { json: { ...$json, ...normPhone($json.phone) } };</code></pre>
+<p>Il renvoie trois champs : <code>phone</code> (<code>+33612345678</code>), <code>whatsapp</code> (chiffres seuls, prêt pour un lien <code>https://wa.me/</code>) et <code>phone_valid</code> (vrai ou faux).</p>
+<h2>Cas testés</h2><ul>
+<li><code>06 12 34 56 78</code>, <code>+33 (0)6 12 34 56 78</code>, <code>0033 6.12.34.56.78</code> et <code>+33612345678</code> donnent tous <code>+33612345678</code>.</li>
+<li>Avec <code>DEFAULT_CC = '212'</code> (Maroc) : <code>0612-345-678</code> devient <code>+212612345678</code> ; <code>+212 6 12 34 56 78</code> et <code>00212612345678</code> donnent le même résultat.</li>
+<li><code>+32 470 12 34 56</code> reste belge : <code>+32470123456</code>.</li>
+<li><code>123</code> ou un champ vide donne <code>phone_valid: false</code> et un <code>phone</code> vide.</li></ul>
+<h2>À quoi ça sert</h2><ul>
+<li><strong>Doublons :</strong> comparez le <code>phone</code> propre en plus de l'e-mail, comme dans le guide <a href="google-sheets-crm-prospects-n8n.html">CRM de prospects Google Sheets</a>.</li>
+<li><strong>WhatsApp :</strong> construisez <code>https://wa.me/{{ $json.whatsapp }}</code> pour le <a href="lien-whatsapp-reponse-prospect-n8n.html">lien de réponse WhatsApp</a>.</li>
+<li><strong>Score :</strong> ne donnez des points que si <code>phone_valid</code> est vrai (voir <a href="scoring-prospects-n8n-sans-ia.html">scoring sans IA</a>).</li></ul>
+<h2>Limites</h2>
+<p>C'est un nettoyage léger, pas un validateur complet : il vérifie la longueur (10 à 15 chiffres), pas l'existence du numéro. Gardez la valeur d'origine dans sa propre colonne pour ne rien perdre. Pour des règles strictes par pays, la bibliothèque <code>libphonenumber-js</code> le fait, mais elle demande d'autoriser les modules externes sur n8n auto-hébergé.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

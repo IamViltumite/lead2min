@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Normalize lead phone numbers to +33 / +212 format in n8n (E.164, tested code)</title><meta name="description" content="One n8n Code node turns 06 12 34 56 78, +33 (0)6… and 0033… into the same +33612345678, adds a WhatsApp-ready field and a validity flag. Works for France, Morocco and Belgium. Tested inputs included."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/normalize-lead-phone-numbers-n8n.html">
+<meta property="og:title" content="Normalize lead phone numbers to +33 / +212 format in n8n (E.164, tested code)"><meta property="og:description" content="One n8n Code node turns 06 12 34 56 78, +33 (0)6… and 0033… into the same +33612345678, adds a WhatsApp-ready field and a validity flag. Works for France, Morocco and Belgium. Tested inputs included."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Normalize lead phone numbers to +33 / +212 format in n8n (E.164, tested code)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Normalize lead phone numbers to +33 / +212 format in n8n (E.164, tested code)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Leads type their phone number any way they like: <code>06 12 34 56 78</code>, <code>+33 (0)6 12 34 56 78</code>, <code>0033 6.12.34.56.78</code>. Stored like that, the same person looks like three different leads, WhatsApp links break and SMS tools reject the number. One small n8n Code node fixes it by converting every number to the international E.164 format (<code>+33612345678</code>).</p>
+<h2>Where to put it</h2>
+<p>Right after your trigger (Webhook, form, Facebook Lead Ads, email parser) and before the Google Sheets step. Every later node then uses the clean <code>phone</code> field.</p>
+<h2>The Code node</h2>
+<p>Add a <strong>Code</strong> node in <em>Run Once for Each Item</em> mode. Set <code>DEFAULT_CC</code> to the country most of your leads are in: it is used only for numbers written without a country code.</p>
+<pre><code>const DEFAULT_CC = '33'; // France. Morocco: '212', Belgium: '32'
+function normPhone(raw, cc = DEFAULT_CC) {
+  const s = String(raw || '').trim();
+  const intl = s.startsWith('+') || s.startsWith('00');
+  let d = s.replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  else if (!intl &amp;&amp; d.startsWith('0')) d = cc + d.slice(1);
+  d = d.replace(/^(33|212|32|41|44)0/, '$1'); // +33 (0)6 ... -&gt; 336...
+  const valid = d.length &gt;= 10 &amp;&amp; d.length &lt;= 15;
+  return { phone: valid ? '+' + d : '', whatsapp: valid ? d : '', phone_valid: valid };
+}
+
+return { json: { ...$json, ...normPhone($json.phone) } };</code></pre>
+<p>It returns three fields: <code>phone</code> (<code>+33612345678</code>), <code>whatsapp</code> (digits only, ready for a <code>https://wa.me/</code> link) and <code>phone_valid</code> (true or false).</p>
+<h2>Tested inputs</h2><ul>
+<li><code>06 12 34 56 78</code>, <code>+33 (0)6 12 34 56 78</code>, <code>0033 6.12.34.56.78</code> and <code>+33612345678</code> all become <code>+33612345678</code>.</li>
+<li>With <code>DEFAULT_CC = '212'</code>: <code>0612-345-678</code> becomes <code>+212612345678</code>; <code>+212 6 12 34 56 78</code> and <code>00212612345678</code> give the same result.</li>
+<li><code>+32 470 12 34 56</code> stays Belgian: <code>+32470123456</code>.</li>
+<li><code>123</code> or an empty field gives <code>phone_valid: false</code> and an empty <code>phone</code>.</li></ul>
+<h2>What to do with it</h2><ul>
+<li><strong>Dedupe:</strong> match on the clean <code>phone</code> as well as the email, as in the <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead CRM</a> guide.</li>
+<li><strong>WhatsApp:</strong> build <code>https://wa.me/{{ $json.whatsapp }}</code> for the <a href="whatsapp-click-to-chat-lead-reply-n8n.html">click-to-chat reply link</a>.</li>
+<li><strong>Scoring:</strong> give points only when <code>phone_valid</code> is true (see <a href="lead-scoring-n8n-without-ai.html">lead scoring without AI</a>).</li></ul>
+<h2>Limits</h2>
+<p>This is a light cleaner, not a full validator: it checks length (10 to 15 digits), not whether the number exists. Keep the original value in its own column so nothing is lost. If you need strict per-country rules, the <code>libphonenumber-js</code> library does it, but it requires allowing external modules on self-hosted n8n.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
