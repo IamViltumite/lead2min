@@ -1,0 +1,38 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Répartir les prospects à tour de rôle avec n8n : chaque nouveau contact au bon commercial</title><meta name="description" content="Un workflow n8n gratuit qui attribue chaque nouveau prospect du site au commercial suivant, le prévient tout de suite par e-mail et note le responsable dans Google Sheets. Sans CRM ni clé d&#x27;IA, environ 20 minutes de mise en place."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/repartition-prospects-tour-de-role-n8n.html">
+<meta property="og:title" content="Répartir les prospects à tour de rôle avec n8n : chaque nouveau contact au bon commercial"><meta property="og:description" content="Un workflow n8n gratuit qui attribue chaque nouveau prospect du site au commercial suivant, le prévient tout de suite par e-mail et note le responsable dans Google Sheets. Sans CRM ni clé d&#x27;IA, environ 20 minutes de mise en place."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"R\u00e9partir les prospects \u00e0 tour de r\u00f4le avec n8n : chaque nouveau contact au bon commercial","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Répartir les prospects à tour de rôle avec n8n : chaque nouveau contact au bon commercial</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Quand deux ou trois personnes partagent le même formulaire de contact, les prospects reçoivent deux réponses ou aucune. Le tour de rôle règle le problème : chaque nouveau prospect va à la personne suivante de la liste, qui est prévenue immédiatement, et le tableau garde la trace du responsable.</p>
+<h2>Étape 1 : lister les commerciaux</h2><p>Gardez la liste dans le workflow, sans tableau supplémentaire. En haut d'un nœud <strong>Code</strong> :</p>
+<pre><code>const equipe = [
+  { nom: 'Sara', email: 'sara@exemple.fr' },
+  { nom: 'Youssef', email: 'youssef@exemple.fr' },
+  { nom: 'Marc', email: 'marc@exemple.fr' },
+];</code></pre>
+<h2>Étape 2 : choisir le suivant</h2><p>n8n peut mémoriser une petite valeur entre deux exécutions grâce aux données statiques du workflow. Ajoutez sous la liste :</p>
+<pre><code>const memo = $getWorkflowStaticData('global');
+memo.suivant = ((memo.suivant ?? -1) + 1) % equipe.length;
+const c = equipe[memo.suivant];
+return $input.all().map(i =&gt; ({ json: { ...i.json, responsable: c.nom, emailResponsable: c.email } }));</code></pre>
+<p>Attention : les données statiques ne sont enregistrées qu'en production (workflow activé, déclenché par un vrai appel du webhook). Les tests manuels repartent toujours du premier commercial, c'est normal.</p>
+<h2>Étape 3 : prévenir et enregistrer</h2><ol>
+<li>Déclencheur <strong>Webhook</strong> : reçoit le formulaire (nom, e-mail, téléphone, message).</li>
+<li>Le nœud <strong>Code</strong> ci-dessus ajoute <code>responsable</code> et <code>emailResponsable</code>.</li>
+<li><strong>Send Email</strong> vers <code>{{ $json.emailResponsable }}</code> : « Nouveau prospect pour vous : {{ $json.nom }}, {{ $json.telephone }}. Merci de répondre sous 5 minutes. »</li>
+<li><strong>Google Sheets → Append Row</strong> avec le prospect et son responsable, pour savoir qui a traité quoi.</li></ol>
+<h2>Rester équitable</h2><ul>
+<li>Retirez une personne de la liste pendant ses congés ; la rotation continue avec les autres.</li>
+<li>Ajoutez une colonne <code>reponduLe</code> et regardez chaque semaine si le délai varie d'un commercial à l'autre.</li>
+<li>Envoyez aussi une réponse immédiate au prospect, pour qu'il n'attende pas pendant que le commercial lit l'alerte.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
