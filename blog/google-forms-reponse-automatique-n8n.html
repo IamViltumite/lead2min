@@ -1,0 +1,53 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Google Forms : envoyer une réponse automatique personnelle à chaque demande avec n8n</title><meta name="description" content="Reliez Google Forms à n8n avec un déclencheur Apps Script de 10 lignes, transformez les réponses en nom, e-mail, téléphone et message, puis envoyez une réponse personnelle en quelques secondes et enregistrez le prospect dans Google Sheets. Gratuit, sans module complémentaire."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/google-forms-reponse-automatique-n8n.html">
+<meta property="og:title" content="Google Forms : envoyer une réponse automatique personnelle à chaque demande avec n8n"><meta property="og:description" content="Reliez Google Forms à n8n avec un déclencheur Apps Script de 10 lignes, transformez les réponses en nom, e-mail, téléphone et message, puis envoyez une réponse personnelle en quelques secondes et enregistrez le prospect dans Google Sheets. Gratuit, sans module complémentaire."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Google Forms : envoyer une r\u00e9ponse automatique personnelle \u00e0 chaque demande avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Google Forms : envoyer une réponse automatique personnelle à chaque demande avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Google Forms est gratuit et rassurant, mais sa seule réponse est une copie des réponses. Une vraie demande mérite une vraie réponse : le prénom, la suite, et quand. Voici comment l'envoyer en quelques secondes avec un petit déclencheur Apps Script et n8n.</p>
+<h2>Étape 1 : créer le webhook n8n</h2>
+<p>Ajoutez un nœud <strong>Webhook</strong> (POST, chemin <code>google-form-lead</code>) et copiez son URL de production. Activez le workflow à la fin.</p>
+<h2>Étape 2 : envoyer chaque réponse à n8n</h2>
+<p>Dans l'éditeur du formulaire, ouvrez le menu à trois points → <strong>Apps Script</strong>, collez ce code et remplacez l'URL :</p>
+<pre><code>function sendToN8n(e) {
+  const data = {};
+  e.response.getItemResponses().forEach(r =&gt; data[r.getItem().getTitle()] = r.getResponse());
+  const auto = e.response.getRespondentEmail();
+  if (auto) data['Email'] = auto;
+  UrlFetchApp.fetch('https://VOTRE-N8N/webhook/google-form-lead', {
+    method: 'post', contentType: 'application/json',
+    payload: JSON.stringify(data), muteHttpExceptions: true
+  });
+}</code></pre>
+<p>Ouvrez ensuite <strong>Déclencheurs</strong> (icône horloge) → Ajouter un déclencheur → fonction <code>sendToN8n</code>, source <em>Depuis un formulaire</em>, type <em>Lors de l'envoi du formulaire</em>. Google demande d'autoriser le script une fois.</p>
+<h2>Étape 3 : transformer les titres de questions en champs propres</h2>
+<p>Les données utilisent vos titres de questions comme clés, qui changent d'un formulaire à l'autre. Un nœud Code les transforme en champs stables :</p>
+<pre><code>const map = { email: /e-?mail|courriel/i, phone: /phone|t[ée]l|mobile|whatsapp/i,
+              name: /name|nom/i, message: /message|project|projet|besoin|need|details/i };
+return $input.all().map(i =&gt; {
+  const b = i.json.body || i.json;
+  const out = {};
+  for (const [k, re] of Object.entries(map)) {
+    const key = Object.keys(b).find(t =&gt; re.test(t) &amp;&amp; !Object.values(out).includes(b[t]));
+    out[k] = key ? String(b[key]).trim() : '';
+  }
+  out.valid = /^[^@ ]+@[^@ ]+[.][a-z]{2,}$/i.test(out.email);
+  return { json: out };
+});</code></pre>
+<p>Testé avec <em>Nom et prénom / Adresse e-mail / Téléphone / Votre besoin</em> et avec des titres anglais : les deux fonctionnent, et un e-mail invalide donne <code>valid: false</code>.</p>
+<h2>Étape 4 : répondre et enregistrer</h2>
+<p>Ajoutez un nœud <strong>IF</strong> sur <code>valid</code>. Si vrai, envoyez un e-mail (nœud Gmail ou SMTP) : « Bonjour {{ $json.name }}, merci pour votre demande concernant {{ $json.message }}. Je vous appelle aujourd'hui au {{ $json.phone }}. » Puis ajoutez la ligne à votre <a href="google-sheets-crm-prospects-n8n.html">tableau de prospects Google Sheets</a>. Gardez aussi la feuille de réponses de Google : c'est votre sauvegarde.</p>
+<h2>Bon à savoir</h2><ul>
+<li>Apps Script envoie la requête depuis les serveurs de Google : votre URL n8n doit être publique (n8n cloud ou tunnel), pas localhost.</li>
+<li>Placez les titres les plus précis en premier : une question « Nom de l'entreprise » correspondrait aussi à <code>name</code>.</li>
+<li>Besoin de relances s'ils ne répondent pas ? Voir <a href="relance-prospect-sans-reponse-n8n.html">relancer un prospect sans réponse</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
