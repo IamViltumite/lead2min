@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weekly lead report by email: count new, hot and answered leads from Google Sheets with n8n</title><meta name="description" content="A free n8n workflow that reads your Google Sheets lead log every Monday and emails you one short summary: new leads, hot leads, how many were answered, and which source they came from. No paid tool, about 15 minutes."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/weekly-lead-report-email-n8n.html">
+<meta property="og:title" content="Weekly lead report by email: count new, hot and answered leads from Google Sheets with n8n"><meta property="og:description" content="A free n8n workflow that reads your Google Sheets lead log every Monday and emails you one short summary: new leads, hot leads, how many were answered, and which source they came from. No paid tool, about 15 minutes."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Weekly lead report by email: count new, hot and answered leads from Google Sheets with n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Weekly lead report by email: count new, hot and answered leads from Google Sheets with n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>If your leads already land in a Google Sheet, you have the data for a weekly report. Most people never look at it, because opening the sheet and counting rows is a chore. Let n8n do the counting and send you five lines every Monday morning.</p>
+<h2>What the sheet needs</h2><p>One row per lead with at least these columns: <code>createdAt</code> (date and time), <code>source</code> (website, facebook, phone...), <code>score</code> (a number, optional) and <code>repliedAt</code> (empty until someone answers). If you followed the <a href="google-sheets-lead-crm-n8n-dedupe.html">Sheets lead CRM guide</a>, you already have them.</p>
+<h2>The workflow (4 nodes)</h2><ol>
+<li><strong>Schedule Trigger</strong>: every week, Monday, 08:00.</li>
+<li><strong>Google Sheets → Get Row(s)</strong>: read the whole lead tab.</li>
+<li><strong>Code</strong> node with the script below.</li>
+<li><strong>Send Email</strong> to yourself, subject <code>Lead report: {{ $json.total }} new, {{ $json.hot }} hot</code>, HTML body <code>{{ $json.html }}</code>.</li></ol>
+<h2>The Code node</h2>
+<pre><code>const rows = $input.all().map(i =&gt; i.json);
+const since = Date.now() - 7 * 24 * 60 * 60 * 1000;
+const week = rows.filter(r =&gt; new Date(r.createdAt).getTime() &gt;= since);
+const bySource = {};
+for (const r of week) { const s = r.source || 'unknown'; bySource[s] = (bySource[s] || 0) + 1; }
+const hot = week.filter(r =&gt; Number(r.score) &gt;= 70).length;
+const answered = week.filter(r =&gt; r.repliedAt).length;
+const lines = [
+  `Leads this week: ${week.length}`,
+  `Hot leads (score 70+): ${hot}`,
+  `Answered: ${answered}`,
+  '',
+  'By source:',
+  ...Object.entries(bySource).sort((a, b) =&gt; b[1] - a[1]).map(([s, n]) =&gt; `${s}: ${n}`),
+];
+return [{ json: { total: week.length, hot, answered, html: lines.join('&lt;br&gt;') } }];</code></pre>
+<p>Make sure <code>createdAt</code> is written in a format JavaScript can read, such as <code>2026-12-01T09:30:00Z</code>. Rows with an unreadable date are simply left out of the count.</p>
+<h2>What to do with the numbers</h2><ul>
+<li><strong>Answered is lower than total:</strong> some leads waited. Add an <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a> so nobody waits, even at night.</li>
+<li><strong>One source sends most leads:</strong> put your effort there before trying a new channel.</li>
+<li><strong>Few hot leads:</strong> check your form questions; a budget or timing field makes scoring much more useful.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
