@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tally form auto-reply: answer every lead in seconds with n8n (free webhook)</title><meta name="description" content="Send Tally form submissions to n8n with Tally&#x27;s free webhook, turn the fields array into name, email, phone and message, then send a personal reply and log the lead in Google Sheets. Tested mapping code included."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/tally-form-instant-reply-n8n.html">
+<meta property="og:title" content="Tally form auto-reply: answer every lead in seconds with n8n (free webhook)"><meta property="og:description" content="Send Tally form submissions to n8n with Tally&#x27;s free webhook, turn the fields array into name, email, phone and message, then send a personal reply and log the lead in Google Sheets. Tested mapping code included."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Tally form auto-reply: answer every lead in seconds with n8n (free webhook)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Tally form auto-reply: answer every lead in seconds with n8n (free webhook)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Tally is one of the best free form builders, and its webhooks are free too. But the confirmation page is not a reply: the lead still waits for a human. With n8n you can send a personal answer within seconds of every submission.</p>
+<h2>Step 1: create the n8n webhook</h2>
+<p>Add a <strong>Webhook</strong> node (POST, path <code>tally-lead</code>) and copy its production URL. Activate the workflow at the end.</p>
+<h2>Step 2: connect Tally</h2>
+<p>In your form open <strong>Integrations → Webhooks</strong>, paste the n8n URL and save. Each submission now arrives as JSON with a <code>data.fields</code> array: one item per question with <code>label</code>, <code>type</code> and <code>value</code>.</p>
+<h2>Step 3: map the fields</h2>
+<p>Labels change when you edit the form, so match by field <em>type</em> first and by label second. Dropdown answers arrive as option ids, so translate them to text. Add a <strong>Code</strong> node:</p>
+<pre><code>const body = $json.body || $json;
+const fields = (body.data &amp;&amp; body.data.fields) || [];
+const val = f =&gt; Array.isArray(f.value) &amp;&amp; f.options
+  ? f.value.map(id =&gt; (f.options.find(o =&gt; o.id === id) || {}).text || id).join(', ')
+  : (f.value == null ? '' : String(f.value).trim());
+const pick = (type, re) =&gt; {
+  const f = fields.find(x =&gt; x.type === type) || fields.find(x =&gt; re.test(x.label || ''));
+  return f ? val(f) : '';
+};
+const out = {
+  name: pick('INPUT_TEXT', /name|nom/i),
+  email: pick('INPUT_EMAIL', /mail/i),
+  phone: pick('INPUT_PHONE_NUMBER', /phone|t[ée]l/i),
+  message: pick('TEXTAREA', /message|need|besoin|projet/i),
+  service: pick('DROPDOWN', /service|type/i)
+};
+out.valid = /^[^@ ]+@[^@ ]+[.][a-z]{2,}$/i.test(out.email);
+return [{ json: out }];</code></pre>
+<p>Tested with a sample payload (text, email, phone, dropdown, long text): the dropdown id becomes its label, extra spaces are trimmed, and a bad email gives <code>valid: false</code>.</p>
+<h2>Step 4: reply and log</h2>
+<p>Add an <strong>IF</strong> node on <code>valid</code>. On true, send an email (Gmail or SMTP node): "Hi {{ $json.name }}, thanks for your request about {{ $json.service }}. I will call you today on {{ $json.phone }}." Then append the row to your <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead CRM</a>.</p>
+<h2>Good to know</h2><ul>
+<li>Tally sends from its servers, so your n8n URL must be public (n8n cloud or a tunnel), not localhost.</li>
+<li>Only the first field of each type is used: if you have two short-text questions, put the name first.</li>
+<li>No answer after the first reply? Add a <a href="lead-follow-up-email-sequence-n8n.html">follow-up sequence</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
