@@ -1,0 +1,52 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alerte Discord pour chaque nouveau prospect avec n8n (webhook gratuit, code testé)</title><meta name="description" content="Publiez chaque nouveau prospect dans un salon Discord grâce à un webhook gratuit et deux nœuds n8n (Code + HTTP Request). Les prospects chauds reçoivent un embed rouge et une mention @here ; champs vides et abus de mentions gérés. Code testé inclus."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/alerte-discord-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Alerte Discord pour chaque nouveau prospect avec n8n (webhook gratuit, code testé)"><meta property="og:description" content="Publiez chaque nouveau prospect dans un salon Discord grâce à un webhook gratuit et deux nœuds n8n (Code + HTTP Request). Les prospects chauds reçoivent un embed rouge et une mention @here ; champs vides et abus de mentions gérés. Code testé inclus."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Alerte Discord pour chaque nouveau prospect avec n8n (webhook gratuit, code test\u00e9)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Alerte Discord pour chaque nouveau prospect avec n8n (webhook gratuit, code testé)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Les notifications e-mail de nouveaux prospects se perdent. Si votre équipe utilise déjà Discord, un message dans un salon <code>#prospects</code> est vu en quelques secondes, sur ordinateur et sur téléphone. Les webhooks Discord sont gratuits, sans bot ni validation d'application, et n8n peut y publier avec un seul nœud HTTP Request.</p>
+<h2>Étape 1 : créer le webhook Discord</h2>
+<p>Dans votre serveur, ouvrez <strong>Paramètres du serveur → Intégrations → Webhooks → Nouveau webhook</strong>, choisissez le salon <code>#prospects</code> puis cliquez sur <strong>Copier l'URL du webhook</strong>. Traitez cette URL comme un mot de passe : quiconque la possède peut publier dans le salon. Rangez-la dans un identifiant ou une variable n8n, pas dans une capture d'écran partagée.</p>
+<h2>Étape 2 : construire le message</h2>
+<p>Placez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après l'étape qui nettoie et note le prospect. Il construit un « embed » Discord et ne mentionne <code>@here</code> que pour les prospects chauds :</p>
+<pre><code>const HOT_SCORE = 7;
+function discordPayload(l) {
+  const hot = Number(l.score || 0) &gt;= HOT_SCORE;
+  const v = x =&gt; (x == null || String(x).trim() === '' ? '-' : String(x).trim().slice(0, 1000));
+  return {
+    username: 'Lead alerts',
+    content: hot ? '@here Hot lead - call now' : '',
+    allowed_mentions: { parse: hot ? ['everyone'] : [] },
+    embeds: [{
+      title: ('New lead: ' + v(l.name)).slice(0, 250),
+      description: v(l.message).slice(0, 500),
+      color: hot ? 15158332 : 3066993,
+      fields: [
+        { name: 'Email', value: v(l.email), inline: true },
+        { name: 'Phone', value: v(l.phone), inline: true },
+        { name: 'Score', value: v(l.score), inline: true },
+        { name: 'Source', value: v(l.source), inline: true }
+      ],
+      timestamp: new Date().toISOString()
+    }]
+  };
+}
+
+return { json: { ...$json, payload: discordPayload($json) } };</code></pre>
+<p>Testé : un prospect avec un score de 8 reçoit la couleur rouge et la mention <code>@here</code> ; un prospect sans nom ni téléphone affiche <code>-</code> au lieu d'un champ vide (Discord refuse les champs d'embed vides) et ne mentionne personne.</p>
+<h2>Étape 3 : l'envoyer</h2>
+<p>Ajoutez un nœud <strong>HTTP Request</strong> : méthode <code>POST</code>, URL = votre URL de webhook, type de corps <strong>JSON</strong>, corps <code>{{ JSON.stringify($json.payload) }}</code>. Discord répond <code>204 No Content</code> quand tout va bien.</p>
+<h2>Bon à savoir</h2><ul>
+<li><code>allowed_mentions</code> contrôle qui est mentionné. Sans lui, un prospect qui écrit <code>@everyone</code> dans son message pourrait notifier tout votre serveur.</li>
+<li>Discord limite le débit des webhooks. Pour un flux normal de formulaires, cela ne pose jamais problème ; si vous importez un historique, ajoutez un court nœud <strong>Wait</strong> entre les éléments.</li>
+<li>Vous préférez Telegram ? Même principe : voir l'<a href="alerte-telegram-prospect-chaud-n8n.html">alerte Telegram prospect chaud</a>. Besoin du score d'abord ? Voir le <a href="scoring-prospects-n8n-sans-ia.html">scoring sans IA</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
