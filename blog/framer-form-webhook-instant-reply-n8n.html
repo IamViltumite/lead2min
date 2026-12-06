@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Framer form webhook to n8n: reply to every lead in seconds (tested code)</title><meta name="description" content="Send Framer form submissions to n8n with the built-in webhook, map fields by input name, dedupe retries and optionally verify the signature. Tested code."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/framer-form-webhook-instant-reply-n8n.html">
+<meta property="og:title" content="Framer form webhook to n8n: reply to every lead in seconds (tested code)"><meta property="og:description" content="Send Framer form submissions to n8n with the built-in webhook, map fields by input name, dedupe retries and optionally verify the signature. Tested code."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Framer form webhook to n8n: reply to every lead in seconds (tested code)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Framer form webhook to n8n: reply to every lead in seconds (tested code)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Framer forms look great, but when a visitor submits one they see a short success state and nothing else, and you only find out when you check your inbox. Framer can send every submission to a webhook, so n8n can answer the lead in seconds and log it in your sheet.</p>
+<h2>Step 1: create the n8n webhook</h2>
+<p>Add a <strong>Webhook</strong> node (POST, path <code>framer-lead</code>, Respond <em>Immediately</em>) and copy its production URL. Activate the workflow when you are done.</p>
+<h2>Step 2: send the Framer form to the webhook</h2>
+<p>In Framer, select the form on the canvas, click <strong>Add…</strong> next to <strong>Send To</strong> in the right panel and choose <strong>Webhook</strong>. Paste the n8n URL (it must start with <code>https://</code>). Framer posts JSON where each key is the <em>name of an input</em> and the value is what the visitor typed, so give your inputs clear names such as <code>Name</code>, <code>Email</code>, <code>Phone</code>, <code>Service</code>, <code>Message</code>. Each request also carries a <code>Framer-Webhook-Submission-Id</code> header.</p>
+<h2>Step 3: map the fields</h2>
+<p>Input names are whatever you typed in Framer, in English or French. Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) that finds each field by name and joins first + last name when you use two inputs:</p>
+<pre><code>function mapFramer(input) {
+  const e = input.body || input;
+  const str = v =&gt; (v == null ? '' : Array.isArray(v) ? v.join(', ') : String(v).trim());
+  const keys = Object.keys(e);
+  const get = re =&gt; { const k = keys.find(x =&gt; re.test(x.trim())); return k ? str(e[k]) : ''; };
+  const first = get(/^(first.?name|pr[ée]nom)$/i);
+  const last = get(/^(last.?name|nom.?de.?famille|surname)$/i);
+  const out = {
+    name: get(/^(name|nom|full.?name|nom.?complet|your.?name)$/i) || [first, last].filter(Boolean).join(' '),
+    email: get(/e.?mail|courriel/i).toLowerCase(),
+    phone: get(/phone|t[ée]l|mobile|whatsapp/i),
+    service: get(/service|type|sujet|subject|budget/i),
+    submission_id: str((input.headers || {})['framer-webhook-submission-id']),
+    message: get(/message|projet|project|besoin|need|details?/i).slice(0, 2000)
+  };
+  out.valid = /^[^@ ]+@[^@ ]+[.][a-z]{2,}$/i.test(out.email);
+  return out;
+}
+
+return { json: mapFramer($json) };</code></pre>
+<p>Tested in Node with English names (<code>Marie@Example.FR</code> becomes <code>marie@example.fr</code>), French names (<code>Prénom</code> + <code>Nom de famille</code> give <code>Tom Martin</code>, <code>Votre projet</code> becomes the message), a multi-select value (<code>SEO, Ads</code>), an invalid email (<code>valid: false</code>), an empty body, and the submission id read from the header.</p>
+<h2>Step 4: reply and log</h2>
+<p>Add an <strong>IF</strong> node on <code>valid</code>. On true, send the reply (Gmail or SMTP node): "Hi {{ $json.name }}, thanks for your message about {{ $json.service }}. I will get back to you today." Then append the row to your <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead CRM</a>. Framer retries a request up to 5 times when it does not get a 2xx answer, so use <code>submission_id</code> as the dedupe key: a retried submission never gets two replies.</p>
+<h2>Optional: check the signature</h2>
+<p>If you set a secret on the webhook destination (32 characters minimum; Framer will not show it again), each request has a <code>Framer-Signature</code> header: <code>sha256=</code> plus an HMAC-SHA256 of the body followed by the submission id. This Code node checks it; on self-hosted n8n the <code>crypto</code> module must be allowed with <code>NODE_FUNCTION_ALLOW_BUILTIN=crypto</code>:</p>
+<pre><code>const crypto = require('crypto');
+const SECRET = 'paste-your-32-plus-character-secret';
+function verifyFramer(rawBody, signature, submissionId, secret) {
+  if (!signature || !submissionId || signature.length !== 71 || !signature.startsWith('sha256=')) return false;
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret)
+    .update(rawBody).update(submissionId).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+}
+
+const h = $json.headers || {};
+const raw = Buffer.from(JSON.stringify($json.body || {}));
+return { json: { ...$json, signature_ok: verifyFramer(raw, h['framer-signature'], h['framer-webhook-submission-id'], SECRET) } };</code></pre>
+<p>The check function was tested in Node with a correct signature, a changed body, a different submission id, a short signature and a missing header. One limit: this node rebuilds the body with <code>JSON.stringify</code>, which only matches if Framer sends compact JSON with the same key order. If real submissions fail the check, turn on <em>Raw Body</em> in the Webhook node options and hash the raw bytes instead.</p>
+<h2>Good to know</h2><ul>
+<li>Framer does not follow redirects; paste the exact production URL, not a shortened one.</li>
+<li>The URL must be public (n8n cloud or a tunnel), not localhost.</li>
+<li>Add the checks from <a href="block-contact-form-spam-n8n.html">blocking contact-form spam in n8n</a> and clean numbers with the <a href="normalize-lead-phone-numbers-n8n.html">phone normalization node</a>.</li>
+<li>Same idea for other site builders: <a href="webflow-form-webhook-instant-reply-n8n.html">Webflow</a> and <a href="typeform-webhook-instant-reply-n8n.html">Typeform</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
