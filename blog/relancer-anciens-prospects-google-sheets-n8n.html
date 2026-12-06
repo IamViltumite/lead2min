@@ -1,0 +1,77 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relancer automatiquement les anciens prospects depuis Google Sheets (n8n)</title><meta name="description" content="Envoyez au plus deux messages de reprise de contact aux prospects silencieux depuis 30 jours, jamais à ceux qui ont répondu, acheté ou refusé. n8n + Google Sheets, code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/relancer-anciens-prospects-google-sheets-n8n.html">
+<meta property="og:title" content="Relancer automatiquement les anciens prospects depuis Google Sheets (n8n)"><meta property="og:description" content="Envoyez au plus deux messages de reprise de contact aux prospects silencieux depuis 30 jours, jamais à ceux qui ont répondu, acheté ou refusé. n8n + Google Sheets, code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Relancer automatiquement les anciens prospects depuis Google Sheets (n8n)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Relancer automatiquement les anciens prospects depuis Google Sheets (n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>La plupart des petites entreprises ont un tableau rempli de prospects qui ont posé une question, reçu une réponse, puis plus rien. Ils ne sont pas perdus : les projets se décalent, les budgets bougent, et un petit message poli un mois plus tard relance souvent la discussion. À la main, on ne le fait jamais. Voici donc un petit workflow n8n qui envoie au plus deux messages de reprise de contact, jamais à quelqu'un qui a répondu, acheté, refusé ou demandé à ne plus être contacté.</p>
+<h2>Le principe</h2><ol>
+<li>Un nœud <strong>Schedule Trigger</strong> tourne une fois par jour, par exemple à 9 h.</li>
+<li>Un nœud <strong>Google Sheets</strong> (<em>Get Row(s)</em>) lit tous les prospects. Il renvoie un <code>row_number</code> par ligne, qui servira à la mettre à jour.</li>
+<li>Un nœud <strong>Code</strong> nommé <code>Pick leads</code> ne garde que les prospects à relancer, les plus anciens d'abord, 20 maximum par exécution.</li>
+<li>Un nœud <strong>IF</strong> sur <code>lang</code> envoie l'email en français ou en anglais (nœud Gmail ou Send Email).</li>
+<li>Un second nœud <strong>Google Sheets</strong> (<em>Update Row</em>, correspondance sur <code>row_number</code>) enregistre l'étape et la date, pour que personne ne reçoive deux fois le même message.</li></ol>
+<h2>Étape 1 : les colonnes du tableau</h2>
+<p>À côté des colonnes habituelles <code>email</code>, <code>name</code> et <code>status</code>, ajoutez <code>lastContactAt</code>, <code>reengageCount</code>, <code>reengagedAt</code>, <code>optOut</code> et, si besoin, <code>lang</code> (<code>fr</code> ou <code>en</code>). Le <a href="google-sheets-crm-prospects-n8n.html">guide CRM Google Sheets</a> donne une base. Les dates peuvent être au format ISO (<code>2026-10-01</code>), au format français (<code>15/09/2026</code>) ou de vraies dates Sheets.</p>
+<h2>Étape 2 : choisir les prospects à relancer</h2>
+<p>Ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for All Items</em>, nommez-le <code>Pick leads</code> et collez :</p>
+<pre><code>const DAY = 86400000;
+const STOP = ['answered', 'won', 'lost', 'unsubscribed', 'do-not-contact'];
+function toTime(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v === 'number') return Math.round((v - 25569) * DAY); // Google Sheets serial date
+  const s = String(v).trim();
+  const fr = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/); // dd/mm/yyyy [hh:mm]
+  if (fr) return Date.UTC(+fr[3], +fr[2] - 1, +fr[1], +(fr[4] || 0), +(fr[5] || 0));
+  const t = Date.parse(s);
+  return isNaN(t) ? null : t;
+}
+function selectForReengage(rows, now, opts) {
+  const o = Object.assign({ firstAfterDays: 30, gapDays: 30, maxTouches: 2, maxPerRun: 20 }, opts || {});
+  const picked = [];
+  for (const r of rows) {
+    const email = String(r.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+    if (STOP.includes(String(r.status || '').trim().toLowerCase())) continue;
+    if (String(r.optOut || '').trim() !== '') continue;
+    const touches = parseInt(r.reengageCount, 10) || 0;
+    if (touches &gt;= o.maxTouches) continue;
+    const last = toTime(r.lastContactAt) ?? toTime(r.createdAt);
+    if (last === null) continue;
+    const lastRe = toTime(r.reengagedAt);
+    if (now - last &lt; o.firstAfterDays * DAY) continue;
+    if (lastRe !== null &amp;&amp; now - lastRe &lt; o.gapDays * DAY) continue;
+    picked.push({ row_number: r.row_number, email, name: String(r.name || '').trim(),
+      lang: String(r.lang || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en',
+      stage: touches + 1, since: Math.max(last, lastRe ?? 0) });
+  }
+  picked.sort((a, b) =&gt; a.since - b.since);
+  return picked.slice(0, o.maxPerRun).map(({ since, ...p }) =&gt; p);
+}
+
+const rows = $input.all().map(i =&gt; i.json);
+return selectForReengage(rows, Date.now()).map(j =&gt; ({ json: j }));</code></pre>
+<p>Les règles, toutes réglables dans les valeurs par défaut en haut de la fonction : première reprise 30 jours après le dernier contact, seconde 30 jours après la première, jamais plus de deux, 20 emails maximum par exécution pour ne pas ressembler à un envoi en masse. Sont ignorées les lignes dont le <code>status</code> vaut <code>answered</code>, <code>won</code>, <code>lost</code>, <code>unsubscribed</code> ou <code>do-not-contact</code> (majuscules ou non), les lignes avec quelque chose dans <code>optOut</code>, les emails invalides et les lignes sans date lisible. Testé sous Node avec douze lignes couvrant chaque règle, le format de date français, une date Sheets, l'ordre du plus ancien au plus récent et la limite par exécution.</p>
+<h2>Étape 3 : un message que l'on est content de recevoir</h2>
+<p>Parlez de leur demande d'origine, restez court et facile à refuser. Par exemple : <em>« Bonjour {{ $json.name }}, vous nous aviez demandé un devis le mois dernier. Est-ce toujours d'actualité ? Sinon, répondez simplement STOP et je ne vous écrirai plus. »</em> Pour la seconde reprise (<code>stage</code> 2), précisez que c'est le dernier message. Un nœud IF sur <code>stage</code> permet deux textes différents.</p>
+<h2>Étape 4 : noter ce qui a été envoyé</h2>
+<p>Dans le nœud Update Row, faites la correspondance sur <code>row_number</code> et renseignez :</p>
+<pre><code>reengageCount: {{ $('Pick leads').item.json.stage }}
+reengagedAt:   {{ $now.toISO() }}</code></pre>
+<h2>Étape 5 : s'arrêter quand ils répondent</h2>
+<p>Une réponse doit passer le <code>status</code> à <code>answered</code> pour sortir le prospect de la liste. Le <a href="arreter-relances-quand-prospect-repond-n8n.html">guide de détection des réponses</a> le fait automatiquement. Si quelqu'un écrit STOP, mettez <code>yes</code> dans <code>optOut</code> et ne lui écrivez plus jamais.</p>
+<h2>Rester dans les règles</h2><ul>
+<li>N'écrivez qu'aux personnes qui vous ont contacté en premier, et seulement au sujet de leur demande. Une newsletter ou une promotion, c'est autre chose : dans l'UE (et selon la CNIL en France), la prospection commerciale par email auprès de particuliers demande en général leur accord préalable, sauf pour des clients existants. Vérifiez les règles de votre pays.</li>
+<li>Chaque email propose une façon simple de refuser, et les refus sont conservés pour toujours.</li>
+<li>Envoyez depuis votre boîte habituelle, en petit volume ; 20 par jour suffisent largement pour une petite entreprise.</li></ul>
+<p>Pour la réponse et les relances qui viennent avant cette étape, voir le <a href="relance-prospect-sans-reponse-n8n.html">guide de relance sans réponse</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
