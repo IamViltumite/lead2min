@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elementor form webhook to n8n: reply to every WordPress lead in seconds (tested code)</title><meta name="description" content="Use Elementor Pro&#x27;s built-in Webhook action to send form submissions to n8n, map the fields (simple or Advanced Data mode), then send a personal reply and log the lead in Google Sheets. Tested code included."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/elementor-form-webhook-instant-reply-n8n.html">
+<meta property="og:title" content="Elementor form webhook to n8n: reply to every WordPress lead in seconds (tested code)"><meta property="og:description" content="Use Elementor Pro&#x27;s built-in Webhook action to send form submissions to n8n, map the fields (simple or Advanced Data mode), then send a personal reply and log the lead in Google Sheets. Tested code included."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Elementor form webhook to n8n: reply to every WordPress lead in seconds (tested code)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Elementor form webhook to n8n: reply to every WordPress lead in seconds (tested code)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Elementor Pro's Form widget is on a huge number of WordPress sites, but out of the box it only emails you. The visitor sees "The form was sent successfully" and then waits. Its built-in <strong>Webhook</strong> action can send every submission to n8n, which replies to the lead in seconds and logs it in your sheet.</p>
+<h2>Step 1: create the n8n webhook</h2>
+<p>Add a <strong>Webhook</strong> node (POST, path <code>elementor-lead</code>) and copy its production URL. Activate the workflow when you are done.</p>
+<h2>Step 2: add the Webhook action in Elementor</h2>
+<p>Edit the page, click the form, open <strong>Actions After Submit</strong> and add <strong>Webhook</strong>. A new <strong>Webhook</strong> section appears: paste the n8n URL there. The <strong>Advanced Data</strong> switch changes the format: off, fields are sent with their labels as keys (<code>Name</code>, <code>Email</code>); on, they are sent as <code>fields[id][title]</code> / <code>fields[id][value]</code> plus form and page metadata. The code below handles both, so either setting works.</p>
+<p>Submit the form once, then open the execution in n8n to check what arrived.</p>
+<h2>Step 3: map the fields</h2>
+<p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>). It reads the labels or the field ids, finds name, email, phone, service and message by keyword (English or French), trims spaces, lowercases the email and flags bad addresses:</p>
+<pre><code>function mapElementor(input) {
+  const b = input.body || input;
+  const pairs = [];
+  if (b.fields &amp;&amp; typeof b.fields === 'object') {
+    for (const [id, f] of Object.entries(b.fields)) {
+      if (f &amp;&amp; typeof f === 'object') pairs.push([id, f.title || '', f.value]);
+    }
+  }
+  for (const [k, v] of Object.entries(b)) {
+    const m = k.match(/^fields\[([^\]]+)\]\[value\]$/);
+    if (m) pairs.push([m[1], b['fields[' + m[1] + '][title]'] || '', v]);
+    else if (typeof v !== 'object' &amp;&amp; !/^(form|meta)\[|^fields\[/.test(k)) pairs.push([k, k, v]);
+  }
+  const pick = re =&gt; {
+    const p = pairs.find(([id, t, v]) =&gt; (re.test(id) || re.test(t)) &amp;&amp; v != null &amp;&amp; String(v).trim() !== '');
+    return p ? String(p[2]).trim() : '';
+  };
+  const out = {
+    name: pick(/name|nom/i),
+    email: pick(/mail/i).toLowerCase(),
+    phone: pick(/phone|tel|t[ée]l/i),
+    service: pick(/service|type|projet/i),
+    message: pick(/message|besoin|need/i).slice(0, 2000)
+  };
+  out.valid = /^[^@ ]+@[^@ ]+[.][a-z]{2,}$/i.test(out.email);
+  return out;
+}
+
+return { json: mapElementor($json) };</code></pre>
+<p>Tested with three payloads: simple mode with French labels (<code>Nom</code>, <code>Téléphone</code>), Advanced Data parsed as nested objects, and Advanced Data received as flat <code>fields[...]</code> keys. All three give the same clean fields; <code>Marie@Example.FR</code> becomes <code>marie@example.fr</code> and an invalid email gives <code>valid: false</code>.</p>
+<h2>Step 4: reply and log</h2>
+<p>Add an <strong>IF</strong> node on <code>valid</code>. On true, send an email (Gmail or SMTP node): "Hi {{ $json.name }}, thanks for your request. I will call you today." Then append the row to your <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead CRM</a>. Clean the phone number first with the <a href="normalize-lead-phone-numbers-n8n.html">phone normalization node</a>.</p>
+<h2>Good to know</h2><ul>
+<li>The Form widget and its Webhook action are part of Elementor Pro; the free Elementor has no form widget. On a free stack, see <a href="contact-form-7-instant-reply-n8n.html">Contact Form 7 to n8n</a>.</li>
+<li>Your WordPress server calls n8n, so the n8n URL must be public (n8n cloud or a tunnel), not localhost.</li>
+<li>Keep the <strong>Email</strong> action too: if n8n is down, you still get the lead.</li>
+<li>The keyword match takes the first field that fits: if a label like "Company name" comes before the person's name, rename it or reorder the fields.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

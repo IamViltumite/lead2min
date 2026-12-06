@@ -1,0 +1,61 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formulaire Elementor vers n8n : répondre à chaque prospect WordPress en quelques secondes</title><meta name="description" content="Utilisez l&#x27;action Webhook intégrée d&#x27;Elementor Pro pour envoyer les formulaires vers n8n, associez les champs (mode simple ou Données avancées), puis envoyez une réponse personnelle et enregistrez le prospect dans Google Sheets. Code testé inclus."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/formulaire-elementor-webhook-reponse-automatique-n8n.html">
+<meta property="og:title" content="Formulaire Elementor vers n8n : répondre à chaque prospect WordPress en quelques secondes"><meta property="og:description" content="Utilisez l&#x27;action Webhook intégrée d&#x27;Elementor Pro pour envoyer les formulaires vers n8n, associez les champs (mode simple ou Données avancées), puis envoyez une réponse personnelle et enregistrez le prospect dans Google Sheets. Code testé inclus."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Formulaire Elementor vers n8n : r\u00e9pondre \u00e0 chaque prospect WordPress en quelques secondes","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Formulaire Elementor vers n8n : répondre à chaque prospect WordPress en quelques secondes</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Le widget Formulaire d'Elementor Pro est présent sur énormément de sites WordPress, mais par défaut il se contente de vous envoyer un e-mail. Le visiteur voit « Le formulaire a bien été envoyé » puis attend. Son action <strong>Webhook</strong> intégrée peut envoyer chaque envoi à n8n, qui répond au prospect en quelques secondes et l'enregistre dans votre tableau.</p>
+<h2>Étape 1 : créer le webhook n8n</h2>
+<p>Ajoutez un nœud <strong>Webhook</strong> (POST, chemin <code>elementor-lead</code>) et copiez son URL de production. Activez le workflow à la fin.</p>
+<h2>Étape 2 : ajouter l'action Webhook dans Elementor</h2>
+<p>Modifiez la page, cliquez sur le formulaire, ouvrez <strong>Actions après l'envoi</strong> et ajoutez <strong>Webhook</strong>. Une nouvelle section <strong>Webhook</strong> apparaît : collez-y l'URL n8n. Le bouton <strong>Données avancées</strong> change le format : désactivé, les champs arrivent avec leur libellé comme clé (<code>Nom</code>, <code>Email</code>) ; activé, ils arrivent en <code>fields[id][title]</code> / <code>fields[id][value]</code> avec les informations du formulaire et de la page. Le code ci-dessous gère les deux cas.</p>
+<p>Envoyez le formulaire une fois, puis ouvrez l'exécution dans n8n pour vérifier ce qui est arrivé.</p>
+<h2>Étape 3 : associer les champs</h2>
+<p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>). Il lit les libellés ou les identifiants de champ, trouve nom, e-mail, téléphone, service et message par mot-clé (français ou anglais), supprime les espaces, met l'e-mail en minuscules et signale les adresses invalides :</p>
+<pre><code>function mapElementor(input) {
+  const b = input.body || input;
+  const pairs = [];
+  if (b.fields &amp;&amp; typeof b.fields === 'object') {
+    for (const [id, f] of Object.entries(b.fields)) {
+      if (f &amp;&amp; typeof f === 'object') pairs.push([id, f.title || '', f.value]);
+    }
+  }
+  for (const [k, v] of Object.entries(b)) {
+    const m = k.match(/^fields\[([^\]]+)\]\[value\]$/);
+    if (m) pairs.push([m[1], b['fields[' + m[1] + '][title]'] || '', v]);
+    else if (typeof v !== 'object' &amp;&amp; !/^(form|meta)\[|^fields\[/.test(k)) pairs.push([k, k, v]);
+  }
+  const pick = re =&gt; {
+    const p = pairs.find(([id, t, v]) =&gt; (re.test(id) || re.test(t)) &amp;&amp; v != null &amp;&amp; String(v).trim() !== '');
+    return p ? String(p[2]).trim() : '';
+  };
+  const out = {
+    name: pick(/name|nom/i),
+    email: pick(/mail/i).toLowerCase(),
+    phone: pick(/phone|tel|t[ée]l/i),
+    service: pick(/service|type|projet/i),
+    message: pick(/message|besoin|need/i).slice(0, 2000)
+  };
+  out.valid = /^[^@ ]+@[^@ ]+[.][a-z]{2,}$/i.test(out.email);
+  return out;
+}
+
+return { json: mapElementor($json) };</code></pre>
+<p>Testé avec trois envois : mode simple avec libellés français (<code>Nom</code>, <code>Téléphone</code>), Données avancées reçues en objets imbriqués, et Données avancées reçues en clés plates <code>fields[...]</code>. Les trois donnent les mêmes champs propres ; <code>Marie@Example.FR</code> devient <code>marie@example.fr</code> et un e-mail invalide donne <code>valid: false</code>.</p>
+<h2>Étape 4 : répondre et enregistrer</h2>
+<p>Ajoutez un nœud <strong>IF</strong> sur <code>valid</code>. Si vrai, envoyez un e-mail (nœud Gmail ou SMTP) : « Bonjour {{ $json.name }}, merci pour votre demande. Je vous appelle aujourd'hui. » Puis ajoutez la ligne à votre <a href="google-sheets-crm-prospects-n8n.html">tableau de prospects Google Sheets</a>. Nettoyez d'abord le numéro avec le <a href="normaliser-numeros-telephone-prospects-n8n.html">nœud de normalisation des numéros</a>.</p>
+<h2>Bon à savoir</h2><ul>
+<li>Le widget Formulaire et son action Webhook font partie d'Elementor Pro ; la version gratuite n'a pas de formulaire. Avec des outils gratuits, voir <a href="contact-form-7-reponse-automatique-n8n.html">Contact Form 7 vers n8n</a>.</li>
+<li>C'est votre serveur WordPress qui appelle n8n : l'URL n8n doit être publique (n8n cloud ou tunnel), pas localhost.</li>
+<li>Gardez aussi l'action <strong>E-mail</strong> : si n8n est en panne, vous recevez quand même le prospect.</li>
+<li>La recherche par mot-clé prend le premier champ qui correspond : si un libellé comme « Nom de l'entreprise » arrive avant le nom de la personne, renommez-le ou changez l'ordre des champs.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
