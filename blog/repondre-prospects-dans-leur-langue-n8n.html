@@ -1,0 +1,63 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Répondre à chaque prospect dans sa langue (FR/EN) avec n8n, sans IA</title><meta name="description" content="Détectez si un prospect écrit en français ou en anglais (champ, URL, mots du message, navigateur) et répondez dans sa langue avec n8n. Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/repondre-prospects-dans-leur-langue-n8n.html">
+<meta property="og:title" content="Répondre à chaque prospect dans sa langue (FR/EN) avec n8n, sans IA"><meta property="og:description" content="Détectez si un prospect écrit en français ou en anglais (champ, URL, mots du message, navigateur) et répondez dans sa langue avec n8n. Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"R\u00e9pondre \u00e0 chaque prospect dans sa langue (FR/EN) avec n8n, sans IA","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Répondre à chaque prospect dans sa langue (FR/EN) avec n8n, sans IA</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si vos clients parlent français et anglais, une réponse rapide dans la mauvaise langue ressemble quand même à une lettre type. Un prospect anglophone qui reçoit « Merci pour votre demande » peut se demander si vous pouvez vraiment l'aider. n8n peut choisir la langue de chaque prospect avant de répondre, sans clé IA ni API payante.</p>
+<h2>D'où vient la langue</h2>
+<p>Le code ci-dessous vérifie quatre indices, du plus fiable au moins fiable :</p><ol>
+<li><strong>Un champ du formulaire</strong> : un champ caché <code>lang</code> défini par chaque version de votre page, ou une question « Langue préférée ».</li>
+<li><strong>L'URL de la page</strong> : <code>/fr/</code> ou <code>/en/</code> dans <code>page_url</code>, <code>referrer</code> ou l'en-tête <code>Referer</code>.</li>
+<li><strong>Le message lui-même</strong> : il compte les mots courants en français et en anglais (et les accents) et garde le vainqueur net.</li>
+<li><strong>La langue du navigateur</strong> : l'en-tête <code>Accept-Language</code>, présent seulement quand le navigateur envoie directement à n8n.</li></ol>
+<p>Si rien n'est clair, il prend la langue par défaut que vous choisissez. Il renvoie aussi <code>lang_source</code> pour voir dans votre tableau pourquoi chaque prospect a reçu sa langue.</p>
+<h2>Étape 1 : ajouter le champ de langue</h2>
+<p>Le plus simple : sur la page française ajoutez <code>&lt;input type="hidden" name="lang" value="fr"&gt;</code>, sur la page anglaise <code>value="en"</code>. Beaucoup d'outils de formulaire ont une option de champ caché. Si vous <a href="suivre-source-prospects-utm-google-sheets-n8n.html">suivez déjà la source des prospects avec des champs cachés</a>, ajoutez-le à côté.</p>
+<h2>Étape 2 : détecter la langue dans n8n</h2>
+<p>Après le nœud Webhook (et votre association des champs, pour que <code>message</code> existe), ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) :</p>
+<pre><code>function detectLang(input, fallback) {
+  const b = input.body || input;
+  const h = input.headers || {};
+  const ok = (v) =&gt; { const l = String(v || '').toLowerCase().slice(0, 2); return l === 'fr' || l === 'en' ? l : ''; };
+  // 1. explicit field (hidden input or a language question)
+  let lang = ok(b.lang || b.language || b.langue);
+  if (lang) return { lang, source: 'field' };
+  // 2. page the form was sent from: /fr/ or /en/ in the URL
+  const m = String(b.page_url || b.referrer || h.referer || '').match(/\/(fr|en)(\/|$|[?#])/i);
+  if (m) return { lang: m[1].toLowerCase(), source: 'url' };
+  // 3. words used in the message
+  const text = ' ' + String(b.message || '').toLowerCase().replace(/[^a-zà-ÿ']+/g, ' ') + ' ';
+  const count = (words) =&gt; words.reduce((n, w) =&gt; n + (text.split(' ' + w + ' ').length - 1), 0);
+  const fr = count(['je', 'vous', 'nous', 'le', 'la', 'les', 'des', 'est', 'pour', 'une', 'avec', 'bonjour', 'merci', 'mon', 'ma', 'mes', 'et', 'pas', 'du']) + (text.match(/[éèêàçù]/g) || []).length;
+  const en = count(['i', 'you', 'we', 'the', 'is', 'for', 'with', 'hello', 'hi', 'thanks', 'my', 'and', 'not', 'to', 'of', 'a', 'please', 'would']);
+  if (fr &gt;= 2 &amp;&amp; fr &gt; en) return { lang: 'fr', source: 'text' };
+  if (en &gt;= 2 &amp;&amp; en &gt; fr) return { lang: 'en', source: 'text' };
+  // 4. browser language header (only if the request comes straight from the browser)
+  lang = ok(h['accept-language']);
+  if (lang) return { lang, source: 'browser' };
+  return { lang: fallback || 'fr', source: 'default' };
+}
+
+const r = detectLang($json, 'fr');
+return { json: { ...$json.body, lang: r.lang, lang_source: r.source } };</code></pre>
+<p>Testé avec onze cas : un champ l'emporte sur un message français, <code>/fr/contact?x=1</code> et un referer <code>/en/</code> sont lus dans l'URL, un message français et un message anglais sont reconnus par leurs mots, un court « Devis cuisine équipée » est reconnu grâce aux accents, un <code>Accept-Language</code> <code>en-GB</code> sert quand le message est juste « OK », une valeur non gérée comme <code>de</code> est ignorée, et un prospect vide prend la langue par défaut. Un domaine comme <code>french.com</code> n'est pas confondu avec <code>/fr/</code>.</p>
+<h2>Étape 3 : répondre dans cette langue</h2>
+<p>Ajoutez un nœud <strong>Switch</strong> sur <code>{{ $json.lang }}</code> avec une sortie <code>fr</code> et une sortie <code>en</code>, chacune avec son nœud e-mail. Pour un seul nœud e-mail, utilisez une expression dans l'objet et le texte :</p>
+<pre><code>{{ $json.lang === 'fr' ? 'Bonjour ' + $json.name + ', merci pour votre demande. Je vous appelle aujourd\'hui.' : 'Hi ' + $json.name + ', thanks for your request. I will call you today.' }}</code></pre>
+<p>Enregistrez ensuite la ligne avec la colonne <code>lang</code> dans votre <a href="google-sheets-crm-prospects-n8n.html">CRM prospects Google Sheets</a>, pour que relances et appels se fassent dans la même langue.</p>
+<h2>Bon à savoir</h2><ul>
+<li>Le comptage de mots marche pour des phrases, pas pour un message de deux mots : c'est pour cela que le champ du formulaire passe en premier.</li>
+<li>Les messages mélangés (français avec des noms de produits anglais) restent en général en français ; vérifiez <code>lang_source</code> dans votre tableau les premières semaines.</li>
+<li>Pour une autre langue, ajoutez son code dans <code>ok()</code>, sa liste de mots et une sortie au Switch.</li>
+<li>À combiner avec la <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique de formulaire</a> et la <a href="reponse-automatique-hors-horaires-prospects-n8n.html">réponse hors horaires</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
