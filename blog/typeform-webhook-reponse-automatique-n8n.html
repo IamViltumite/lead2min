@@ -1,0 +1,60 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webhook Typeform vers n8n : répondre à chaque prospect en quelques secondes</title><meta name="description" content="Envoyez les réponses Typeform vers n8n avec un webhook, transformez le tableau answers (par type et intitulé de question) en champs propres, puis envoyez une réponse personnelle et enregistrez le prospect dans Google Sheets. Code testé inclus."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/typeform-webhook-reponse-automatique-n8n.html">
+<meta property="og:title" content="Webhook Typeform vers n8n : répondre à chaque prospect en quelques secondes"><meta property="og:description" content="Envoyez les réponses Typeform vers n8n avec un webhook, transformez le tableau answers (par type et intitulé de question) en champs propres, puis envoyez une réponse personnelle et enregistrez le prospect dans Google Sheets. Code testé inclus."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Webhook Typeform vers n8n : r\u00e9pondre \u00e0 chaque prospect en quelques secondes","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Webhook Typeform vers n8n : répondre à chaque prospect en quelques secondes</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Les formulaires Typeform convertissent bien, et les webhooks sont inclus dans ses offres, gratuite comprise. Mais par défaut, la personne qui a rempli votre formulaire voit seulement un écran de remerciement puis attend. Envoyez le webhook vers n8n et chaque prospect reçoit une réponse personnelle en quelques secondes et une ligne dans votre tableau.</p>
+<h2>Étape 1 : créer le webhook n8n</h2>
+<p>Ajoutez un nœud <strong>Webhook</strong> (POST, chemin <code>typeform-lead</code>) et copiez son URL de production. Activez le workflow à la fin.</p>
+<h2>Étape 2 : connecter Typeform</h2>
+<p>Dans votre formulaire, ouvrez <strong>Connect → Webhooks</strong>, ajoutez l'URL n8n et activez le webhook. Utilisez <strong>Send test request</strong> ou remplissez le formulaire une fois, puis ouvrez l'exécution dans n8n. Les données contiennent un objet <code>form_response</code> avec un tableau <code>answers</code> ; chaque réponse a un <code>type</code> (<code>text</code>, <code>email</code>, <code>phone_number</code>, <code>choice</code>, <code>choices</code>...) et les intitulés des questions sont dans <code>definition.fields</code>.</p>
+<h2>Étape 3 : associer les réponses</h2>
+<p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>). Il lit l'e-mail et le téléphone selon le type de réponse, trouve le nom et le message grâce à l'intitulé de la question ou à la ref du champ (mots FR et EN), prend la première question à choix comme service et signale les e-mails invalides :</p>
+<pre><code>function mapTypeform(input) {
+  const fr = (input.body || input).form_response || {};
+  const titles = {};
+  for (const f of (fr.definition &amp;&amp; fr.definition.fields) || []) titles[f.id] = (f.title || '').toLowerCase();
+  const val = (a) =&gt; {
+    switch (a.type) {
+      case 'choice': return (a.choice &amp;&amp; (a.choice.label || a.choice.other)) || '';
+      case 'choices': return ((a.choices &amp;&amp; a.choices.labels) || []).join(', ');
+      case 'boolean': return a.boolean ? 'yes' : 'no';
+      default: { const x = a[a.type] != null ? a[a.type] : a.text; return x != null ? String(x) : ''; }
+    }
+  };
+  const out = { name: '', email: '', phone: '', service: '', message: '' };
+  for (const a of fr.answers || []) {
+    const t = titles[a.field &amp;&amp; a.field.id] || '';
+    const ref = ((a.field &amp;&amp; a.field.ref) || '').toLowerCase();
+    const v = val(a).trim();
+    if (!v) continue;
+    if (a.type === 'email' &amp;&amp; !out.email) out.email = v.toLowerCase();
+    else if (a.type === 'phone_number' &amp;&amp; !out.phone) out.phone = v;
+    else if (!out.name &amp;&amp; /name|nom|prénom/.test(t + ' ' + ref)) out.name = v;
+    else if (!out.service &amp;&amp; (a.type === 'choice' || a.type === 'choices')) out.service = v;
+    else if (!out.message &amp;&amp; /message|project|projet|besoin|need/.test(t + ' ' + ref)) out.message = v.slice(0, 2000);
+  }
+  out.submitted_at = fr.submitted_at || '';
+  out.valid = /^[^@ ]+@[^@ ]+[.][a-z]{2,}$/i.test(out.email);
+  return out;
+}
+
+return { json: mapTypeform($json) };</code></pre>
+<p>Testé avec trois envois : un prospect français (<code>Marie@Example.FR</code> devient <code>marie@example.fr</code>, le choix devient le service, la réponse longue devient le message), un choix multiple réuni en <code>SEO, Ads</code> avec un e-mail invalide qui donne <code>valid: false</code>, et un envoi vide. Si vos questions utilisent d'autres mots, modifiez les deux expressions régulières, ou donnez une ref comme <code>full_name</code> au champ dans Typeform.</p>
+<h2>Étape 4 : répondre et enregistrer</h2>
+<p>Ajoutez un nœud <strong>IF</strong> sur <code>valid</code>. Si vrai, envoyez la réponse (nœud Gmail ou SMTP) : « Bonjour {{ $json.name }}, merci pour votre demande concernant {{ $json.service }}. Je vous appelle aujourd'hui. » Ajoutez ensuite la ligne à votre <a href="google-sheets-crm-prospects-n8n.html">CRM de prospects Google Sheets</a>, après avoir nettoyé le numéro avec le <a href="normaliser-numeros-telephone-prospects-n8n.html">nœud de normalisation des numéros</a>.</p>
+<h2>Bon à savoir</h2><ul>
+<li>Typeform appelle n8n depuis Internet : l'URL doit être publique (n8n cloud ou tunnel), pas localhost.</li>
+<li>Dans Typeform, ajoutez un secret au webhook si vous voulez vérifier la signature dans n8n.</li>
+<li>Même principe pour d'autres outils : <a href="tally-formulaire-reponse-automatique-n8n.html">Tally</a> et <a href="jotform-webhook-reponse-automatique-n8n.html">Jotform</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
