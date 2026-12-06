@@ -1,0 +1,85 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arrêter les relances automatiquement quand le prospect répond (n8n)</title><meta name="description" content="Surveillez votre boîte mail avec n8n, ignorez absences, retours d&#x27;erreur et newsletters, et marquez le prospect comme ayant répondu pour stopper les relances. Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/arreter-relances-quand-prospect-repond-n8n.html">
+<meta property="og:title" content="Arrêter les relances automatiquement quand le prospect répond (n8n)"><meta property="og:description" content="Surveillez votre boîte mail avec n8n, ignorez absences, retours d&#x27;erreur et newsletters, et marquez le prospect comme ayant répondu pour stopper les relances. Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Arr\u00eater les relances automatiquement quand le prospect r\u00e9pond (n8n)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Arrêter les relances automatiquement quand le prospect répond (n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Les relances automatiques récupèrent les prospects qui ne répondent plus. Mais la pire relance est celle qui arrive après que le prospect vous a déjà répondu : « Je me permets de revenir vers vous » à quelqu'un qui a écrit hier, cela fait négligé. Si la séquence ne s'arrête que lorsque vous pensez à changer un statut dans le tableau, cela finira par arriver. n8n peut surveiller votre boîte mail et arrêter la séquence tout seul dès qu'un prospect répond.</p>
+<h2>Le principe</h2><ol>
+<li>Un nœud <strong>Email Trigger (IMAP)</strong> surveille la boîte où arrivent les réponses (Gmail, Outlook et la plupart des hébergeurs gèrent l'IMAP ; Gmail demande un mot de passe d'application).</li>
+<li>Un nœud <strong>Code</strong> lit l'adresse de l'expéditeur et ignore tout ce qui n'est pas une vraie réponse : messages d'absence, retours d'erreur, newsletters, expéditeurs no-reply et votre propre adresse.</li>
+<li>Un nœud <strong>Google Sheets</strong> retrouve le prospect par son e-mail et passe <code>status</code> à <code>answered</code> et <code>repliedAt</code> à maintenant.</li>
+<li>Le workflow de relance n'écrit qu'aux lignes encore <code>new</code> avec <code>repliedAt</code> vide.</li></ol>
+<h2>Étape 1 : le tableau</h2>
+<p>Il faut une ligne par prospect avec les colonnes <code>email</code>, <code>status</code> et <code>repliedAt</code>. Enregistrez les e-mails en minuscules à l'arrivée du prospect, pour que la recherche trouve toujours la ligne. Le guide <a href="google-sheets-crm-prospects-n8n.html">CRM prospects Google Sheets</a> met cela en place.</p>
+<h2>Étape 2 : trier chaque e-mail reçu</h2>
+<p>Après l'Email Trigger, ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>). Mettez votre domaine dans <code>OWN_DOMAINS</code> :</p>
+<pre><code>const OWN_DOMAINS = ['example.com']; // your own domain(s): your own emails never count as a lead reply
+
+function senderOf(m) {
+  const f = m.from;
+  let s = '';
+  if (typeof f === 'string') s = f;
+  else if (f &amp;&amp; Array.isArray(f.value) &amp;&amp; f.value[0]) s = f.value[0].address || '';
+  else if (f &amp;&amp; f.text) s = f.text;
+  const a = String(s).match(/[^\s&lt;&gt;"']+@[^\s&lt;&gt;"']+\.[a-z]{2,}/i);
+  return a ? a[0].toLowerCase() : '';
+}
+
+function header(m, name) {
+  for (const box of [m.headers, m.metadata]) {
+    if (!box || typeof box !== 'object') continue;
+    for (const k of Object.keys(box)) {
+      if (k.toLowerCase() !== name) continue;
+      let v = box[k];
+      if (Array.isArray(v)) v = v[0];
+      if (v &amp;&amp; typeof v === 'object' &amp;&amp; 'value' in v) v = v.value;
+      return String(v == null ? '' : v);
+    }
+  }
+  return '';
+}
+
+function autoReason(m, from) {
+  if (!from) return 'no-sender';
+  if (OWN_DOMAINS.some(d =&gt; from.endsWith('@' + d))) return 'own-address';
+  if (/^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?)[@+.-]/i.test(from)) return 'system-sender';
+  const auto = header(m, 'auto-submitted').toLowerCase();
+  if (auto &amp;&amp; auto !== 'no') return 'auto-submitted';
+  if (header(m, 'x-autoreply') || header(m, 'x-autorespond')) return 'x-autoreply';
+  if (['bulk', 'junk', 'list', 'auto_reply'].includes(header(m, 'precedence').toLowerCase())) return 'precedence';
+  if (header(m, 'list-unsubscribe')) return 'mailing-list';
+  const subj = String(m.subject || '');
+  if (/out of (the )?office|automatic reply|auto[- ]?reply|autoreply|réponse automatique|message d'absence|absent du bureau|delivery status notification|undeliver|non remis/i.test(subj)) return 'subject';
+  return '';
+}
+
+function classifyReply(m) {
+  const email = senderOf(m);
+  const skip = autoReason(m, email);
+  return { email, is_reply: !skip, skip_reason: skip };
+}
+
+return { json: classifyReply($json) };</code></pre>
+<p>L'expéditeur peut arriver en texte (<code>Nom &lt;a@b.com&gt;</code>) ou en objet selon l'option de format du déclencheur ; le code lit les deux et cherche les en-têtes dans <code>headers</code> ou <code>metadata</code>. Testé avec quatorze cas : trois vraies réponses sous des formes différentes, des objets d'absence en français et en anglais, un en-tête <code>Auto-Submitted: auto-replied</code> (alors que <code>auto-submitted: no</code> compte bien comme réponse), <code>Precedence: bulk</code>, une newsletter avec <code>List-Unsubscribe</code>, un retour mailer-daemon, un expéditeur no-reply, votre propre adresse et un e-mail sans expéditeur.</p>
+<h2>Étape 3 : marquer le prospect comme ayant répondu</h2>
+<p>Ajoutez un nœud <strong>IF</strong> sur <code>{{ $json.is_reply }}</code>. Sur la branche vraie, un nœud <strong>Google Sheets</strong>, opération <em>Update Row</em>, colonne de correspondance <code>email</code>, avec <code>status</code> = <code>answered</code> et <code>repliedAt</code> = <code>{{ $now.toISO() }}</code>. Un e-mail d'une personne absente du tableau ne correspond simplement à aucune ligne.</p>
+<h2>Étape 4 : faire respecter l'arrêt par les relances</h2>
+<p>Dans le workflow planifié qui envoie les relances (voir <a href="relance-prospect-sans-reponse-n8n.html">relancer un prospect sans réponse</a>), filtrez les lignes avant l'envoi avec cette condition :</p>
+<pre><code>{{ $json.status === 'new' &amp;&amp; !$json.repliedAt }}</code></pre>
+<p>Vérifier <code>repliedAt</code> en plus du statut vous protège si quelqu'un change le statut à la main.</p>
+<h2>Bon à savoir</h2><ul>
+<li>Les prospects qui répondent par téléphone ou WhatsApp n'apparaissent pas dans la boîte : mettez ces lignes à jour à la main.</li>
+<li>Si un prospect répond depuis une autre adresse que celle du formulaire, aucune ligne ne correspond. Regardez la branche fausse une fois par semaine.</li>
+<li>Le déclencheur vérifie la boîte environ chaque minute ; une relance prévue à cette minute précise peut encore partir. Lancez les relances toutes les heures, pas chaque minute.</li>
+<li>Le code ne lit que l'expéditeur et quelques en-têtes, pas le contenu du message.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
