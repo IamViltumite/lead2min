@@ -1,0 +1,59 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gravity Forms vers n8n : répondre à chaque prospect en quelques secondes</title><meta name="description" content="Envoyez les entrées Gravity Forms vers n8n avec le Webhooks Add-On, associez les champs (Select Fields ou All Fields) et répondez en quelques secondes. Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/gravity-forms-webhook-reponse-automatique-n8n.html">
+<meta property="og:title" content="Gravity Forms vers n8n : répondre à chaque prospect en quelques secondes"><meta property="og:description" content="Envoyez les entrées Gravity Forms vers n8n avec le Webhooks Add-On, associez les champs (Select Fields ou All Fields) et répondez en quelques secondes. Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Gravity Forms vers n8n : r\u00e9pondre \u00e0 chaque prospect en quelques secondes","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Gravity Forms vers n8n : répondre à chaque prospect en quelques secondes</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Gravity Forms équipe beaucoup de sites WordPress d'entreprise. Par défaut, le prospect voit un message de confirmation et rien d'autre, tandis que vous recevez un e-mail de notification que vous ouvrirez peut-être des heures plus tard. Envoyez chaque entrée vers n8n avec un webhook : le prospect reçoit une réponse personnelle en quelques secondes et une ligne s'ajoute à votre tableau.</p>
+<h2>Étape 1 : créer le webhook n8n</h2>
+<p>Ajoutez un nœud <strong>Webhook</strong> (POST, chemin <code>gravity-lead</code>) et copiez son URL de production. Activez le workflow à la fin.</p>
+<h2>Étape 2 : ajouter un flux webhook dans Gravity Forms</h2>
+<p>Les webhooks viennent de l'extension officielle <strong>Webhooks Add-On</strong>, incluse dans la licence Gravity Forms Elite. Dans votre formulaire, ouvrez <strong>Paramètres → Webhooks → Ajouter</strong>, collez l'URL n8n, choisissez la méthode <strong>POST</strong> et le format <strong>JSON</strong>. Pour le corps de la requête, deux choix :</p><ul>
+<li><strong>Select Fields</strong> (recommandé) : ajoutez les clés <code>name</code>, <code>email</code>, <code>phone</code>, <code>service</code>, <code>message</code> et choisissez le champ du formulaire correspondant. Le contenu reçu est alors propre et stable.</li>
+<li><strong>All Fields</strong> : toute l'entrée est envoyée, avec les identifiants des champs comme clés (<code>"2"</code>, <code>"4"</code>), un champ Nom découpé en <code>"1.3"</code> (prénom) et <code>"1.6"</code> (nom), plus <code>id</code> et <code>source_url</code>.</li></ul>
+<h2>Étape 3 : associer les champs</h2>
+<p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>). Il lit d'abord les clés nommées, sinon il devine à partir des identifiants (la valeur avec un @ est l'e-mail, une valeur numérique le téléphone, le texte le plus long le message) :</p>
+<pre><code>function mapGravity(input) {
+  const e = input.body || input;
+  const str = v =&gt; (v == null ? '' : String(v).trim());
+  const keys = Object.keys(e);
+  const byName = re =&gt; { const k = keys.find(x =&gt; re.test(x)); return k ? str(e[k]) : ''; };
+  const numbered = keys.filter(k =&gt; /^[0-9]+([.][0-9]+)?$/.test(k) &amp;&amp; str(e[k]));
+  const vals = numbered.map(k =&gt; str(e[k]));
+  const isEmail = v =&gt; /^[^@ ]+@[^@ ]+[.][a-z]{2,}$/i.test(v);
+  const first = numbered.find(k =&gt; /[.]3$/.test(k));
+  const last = numbered.find(k =&gt; /[.]6$/.test(k));
+  const out = {
+    name: byName(/^(name|nom|full.?name)$/i)
+      || [first &amp;&amp; str(e[first]), last &amp;&amp; str(e[last])].filter(Boolean).join(' '),
+    email: (byName(/e.?mail/i) || vals.find(v =&gt; v.includes('@')) || '').toLowerCase(),
+    phone: byName(/phone|t[ée]l/i) || vals.find(v =&gt; /^[+]?[0-9 ().-]{8,}$/.test(v)) || '',
+    service: byName(/service|type|sujet|subject/i),
+    message: (byName(/message|projet|project|besoin|need/i)
+      || vals.filter(v =&gt; !v.includes('@')).sort((a, b) =&gt; b.length - a.length)[0] || '').slice(0, 2000),
+    entry_id: str(e.id),
+    page: str(e.source_url)
+  };
+  out.valid = isEmail(out.email);
+  return out;
+}
+
+return { json: mapGravity($json) };</code></pre>
+<p>Testé avec les deux types de corps : un envoi <em>Select Fields</em> (<code>Marie@Example.FR</code> devient <code>marie@example.fr</code>, tous les champs associés), une entrée <em>All Fields</em> où <code>1.3</code> + <code>1.6</code> donnent <code>Tom Martin</code> avec l'identifiant d'entrée et l'URL de la page conservés, un e-mail invalide (<code>valid: false</code>) et un corps vide. La méthode par déduction est pratique, mais Select Fields est plus sûre si le formulaire a plusieurs champs de texte longs.</p>
+<h2>Étape 4 : répondre et enregistrer</h2>
+<p>Ajoutez un nœud <strong>IF</strong> sur <code>valid</code>. Si vrai, envoyez la réponse (nœud Gmail ou SMTP) : « Bonjour {{ $json.name }}, merci pour votre demande concernant {{ $json.service }}. Je vous appelle aujourd'hui. » Ajoutez ensuite la ligne à votre <a href="google-sheets-crm-prospects-n8n.html">CRM de prospects Google Sheets</a>, après avoir nettoyé le numéro avec le <a href="normaliser-numeros-telephone-prospects-n8n.html">nœud de normalisation des numéros</a>.</p>
+<h2>Bon à savoir</h2><ul>
+<li>Votre site WordPress appelle n8n par Internet : l'URL doit être publique (n8n cloud ou tunnel), pas localhost.</li>
+<li>Gravity Forms envoie les webhooks en arrière-plan ; activez la journalisation de l'extension si une entrée n'arrive pas dans n8n.</li>
+<li>Gardez l'anti-spam (honeypot) actif dans les paramètres du formulaire et ajoutez les contrôles de l'article <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam des formulaires dans n8n</a>.</li>
+<li>Même principe pour d'autres formulaires WordPress : <a href="contact-form-7-reponse-automatique-n8n.html">Contact Form 7</a> et <a href="formulaire-elementor-webhook-reponse-automatique-n8n.html">Elementor</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
