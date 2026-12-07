@@ -1,0 +1,59 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Réponse automatique n8n dans les spams ? Liste de contrôle et nœud de vérification</title><meta name="description" content="Pourquoi les réponses automatiques n8n arrivent dans les spams (SPF, DKIM, DMARC, liens, formulation) et un nœud Code testé qui vérifie chaque réponse avant l&#x27;envoi."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/reponse-automatique-n8n-spam-solution.html">
+<meta property="og:title" content="Réponse automatique n8n dans les spams ? Liste de contrôle et nœud de vérification"><meta property="og:description" content="Pourquoi les réponses automatiques n8n arrivent dans les spams (SPF, DKIM, DMARC, liens, formulation) et un nœud Code testé qui vérifie chaque réponse avant l&#x27;envoi."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"R\u00e9ponse automatique n8n dans les spams ? Liste de contr\u00f4le et n\u0153ud de v\u00e9rification","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Réponse automatique n8n dans les spams ? Liste de contrôle et nœud de vérification</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Une réponse instantanée ne sert que si le prospect la voit. Si votre réponse automatique n8n arrive dans les spams, le prospect pense que vous n'avez jamais répondu et il appelle l'agence suivante. Le plus souvent, le problème ne vient pas du message mais de la façon dont il est envoyé. Voici une courte liste de contrôle, puis un nœud Code qui vérifie chaque réponse avant son départ.</p>
+<h2>1. Envoyer depuis votre vraie boîte, sur votre propre domaine</h2><p>Utilisez le nœud <strong>Gmail</strong> ou le nœud <strong>Send Email</strong> avec les réglages SMTP de votre fournisseur (Google Workspace, Microsoft 365, votre hébergeur). N'envoyez pas via un relais SMTP inconnu ou depuis l'adresse d'un serveur. L'adresse <code>From</code> doit être la boîte d'où vous écrivez d'habitude, par exemple <code>contact@votredomaine.fr</code>, pour que les réponses vous reviennent.</p>
+<h2>2. Vérifier SPF, DKIM et DMARC</h2><p>Ces trois enregistrements DNS prouvent que l'e-mail vient bien de votre domaine. Depuis 2024, Gmail et Yahoo exigent au moins SPF ou DKIM pour tous les expéditeurs, et les trois pour les envois en masse. L'aide de votre fournisseur indique les enregistrements exacts à ajouter. Pour vérifier, envoyez une réponse de test vers une adresse Gmail, ouvrez-la, cliquez sur <em>⋮ → Afficher l'original</em> et cherchez <code>SPF: PASS</code>, <code>DKIM: PASS</code> et <code>DMARC: PASS</code>.</p>
+<h2>3. Écrire comme une personne</h2><ul><li>Utilisez le prénom du prospect et reprenez sa demande.</li><li>Texte simple ou HTML très sobre, sans images ni pièces jointes.</li><li>Un ou deux liens au maximum, écrits en entier. Les raccourcisseurs comme bit.ly sont un signal de spam classique.</li><li>Pas d'objet en majuscules, pas de « !!! », pas de « cliquez ici » ni de « gratuit à 100 % ».</li><li>N'envoyez jamais un message avec une variable non remplie comme <code>Bonjour {{ $json.name }}</code> ou <code>Bonjour undefined</code>.</li></ul>
+<h2>4. Ne répondre qu'aux vrais prospects</h2><p>Les robots remplissent les formulaires avec de fausses adresses. Leur répondre provoque des retours d'erreur, qui abîment votre réputation d'expéditeur. Filtrez d'abord les envois de robots : voir <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire de contact avec n8n</a>.</p>
+<h2>5. Vérifier chaque réponse avant l'envoi</h2><p>Placez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) juste avant votre nœud d'e-mail. Il attend les champs <code>to</code>, <code>subject</code> et <code>text</code> (ou <code>html</code>) : préparez-les d'abord dans un nœud <strong>Set</strong>. Collez :</p>
+<pre><code>// Pre-send check for an automatic reply. Expects $json.to, $json.subject, $json.text (and optional $json.html).
+const SPAMMY = /\b(free money|act now|100% free|risk[- ]free|guaranteed|click here|winner|urgent|gratuit à 100|cliquez ici|gagnant|offre exceptionnelle)\b/i;
+
+function htmlToText(h) {
+  return String(h || &#x27;&#x27;)
+    .replace(/&lt;(br|\/p|\/div|\/li|\/h\d)[^&gt;]*&gt;/gi, &#x27;\n&#x27;)
+    .replace(/&lt;[^&gt;]+&gt;/g, &#x27;&#x27;)
+    .replace(/&amp;nbsp;/g, &#x27; &#x27;).replace(/&amp;amp;/g, &#x27;&amp;&#x27;).replace(/&amp;lt;/g, &#x27;&lt;&#x27;).replace(/&amp;gt;/g, &#x27;&gt;&#x27;)
+    .replace(/[ \t]+\n/g, &#x27;\n&#x27;).replace(/\n{3,}/g, &#x27;\n\n&#x27;).trim();
+}
+
+function checkReply(m) {
+  const to = String(m.to || &#x27;&#x27;).trim().toLowerCase();
+  const subject = String(m.subject || &#x27;&#x27;).trim();
+  const text = String(m.text || &#x27;&#x27;).trim() || htmlToText(m.html);
+  const all = subject + &#x27;\n&#x27; + text;
+  const issues = [];
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(to)) issues.push(&#x27;invalid-recipient&#x27;);
+  if (!subject) issues.push(&#x27;empty-subject&#x27;);
+  if (subject.length &gt; 78) issues.push(&#x27;long-subject&#x27;);
+  const letters = subject.replace(/[^A-Za-zÀ-ÿ]/g, &#x27;&#x27;);
+  if (letters.length &gt;= 8 &amp;&amp; letters === letters.toUpperCase()) issues.push(&#x27;subject-all-caps&#x27;);
+  if (/[!?]{2,}/.test(subject)) issues.push(&#x27;subject-punctuation&#x27;);
+  if (text.length &lt; 40) issues.push(&#x27;body-too-short&#x27;);
+  const links = (all.match(/https?:\/\//gi) || []).length;
+  if (links &gt; 3) issues.push(&#x27;too-many-links&#x27;);
+  if (/https?:\/\/(bit\.ly|tinyurl\.com|t\.co|goo\.gl|ow\.ly|is\.gd)\//i.test(all)) issues.push(&#x27;url-shortener&#x27;);
+  if (SPAMMY.test(all)) issues.push(&#x27;spam-phrase&#x27;);
+  if (/\{\{|\}\}|undefined|null\b/.test(all)) issues.push(&#x27;unfilled-placeholder&#x27;);
+  return { to, subject, text, ok: issues.length === 0, issues };
+}
+
+return { json: { ...$json, ...checkReply($json) } };</code></pre>
+<p>Le code renvoie <code>ok</code> et une liste <code>issues</code> : destinataire invalide, objet vide ou très long, objet en majuscules, « !! » ou « ?? », corps de moins de 40 caractères, plus de trois liens, raccourcisseurs de liens, expressions de spam courantes en anglais et en français, variables non remplies. Si vous n'avez que du HTML, il construit aussi la version texte dans <code>text</code>, à envoyer comme partie texte. Testé sous Node sur onze cas, dont une réponse propre en anglais, une réponse HTML propre en français et chaque problème isolément.</p>
+<p>Ajoutez ensuite un nœud <strong>If</strong> sur <code>{{ $json.ok }}</code>. Vrai : envoyez l'e-mail. Faux : envoyez-vous une alerte avec <code>{{ $json.issues.join(', ') }}</code> (une <a href="alerte-telegram-prospect-chaud-n8n.html">alerte Telegram</a> convient bien) pour répondre à la main. Mieux vaut une réponse un peu tardive écrite par une personne que pas de réponse du tout.</p>
+<h2>6. Tester une fois, puis surveiller</h2><ul><li>Envoyez des réponses de test vers une adresse Gmail et une adresse Outlook et vérifiez qu'elles arrivent en boîte de réception.</li><li>Gardez un volume naturel. Une réponse automatique ne part qu'aux personnes qui viennent de vous écrire, ce que les messageries attendent justement.</li><li>Si un prospect vous dit vous avoir trouvé dans ses spams, revérifiez d'abord « Afficher l'original ».</li></ul>
+<p>Il vous faut la réponse elle-même ? Commencez par la <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique au formulaire</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

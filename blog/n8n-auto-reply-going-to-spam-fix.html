@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>n8n auto-reply going to spam? A checklist and a pre-send check node</title><meta name="description" content="Why automatic lead replies from n8n land in spam (SPF, DKIM, DMARC, links, wording) and a tested Code node that checks every reply before it is sent."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/n8n-auto-reply-going-to-spam-fix.html">
+<meta property="og:title" content="n8n auto-reply going to spam? A checklist and a pre-send check node"><meta property="og:description" content="Why automatic lead replies from n8n land in spam (SPF, DKIM, DMARC, links, wording) and a tested Code node that checks every reply before it is sent."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"n8n auto-reply going to spam? A checklist and a pre-send check node","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>n8n auto-reply going to spam? A checklist and a pre-send check node</h1><p class="meta">2026-12-01 · Lead2Min</p><p>An instant reply only helps if the lead sees it. If your n8n auto-reply lands in spam, the lead thinks you never answered, and they call the next agency on the list. Most of the time the cause is not the message itself but how it is sent. Here is a short checklist, then a Code node that checks every reply before it leaves.</p>
+<h2>1. Send from your real mailbox, on your own domain</h2><p>Use the <strong>Gmail</strong> node or the <strong>Send Email</strong> node with your provider's SMTP settings (Google Workspace, Microsoft 365, your web host). Do not send through an unknown SMTP relay or from a server address. The <code>From</code> address should be the same mailbox you normally write from, for example <code>contact@yourdomain.com</code>, so replies come back to you.</p>
+<h2>2. Check SPF, DKIM and DMARC</h2><p>These three DNS records prove the email really comes from your domain. Since 2024 Gmail and Yahoo require at least SPF or DKIM for every sender, and all three for bulk senders. Your email provider's help pages give the exact records to add. To check, send a test reply to a Gmail address, open it, click <em>⋮ → Show original</em> and look for <code>SPF: PASS</code>, <code>DKIM: PASS</code> and <code>DMARC: PASS</code>.</p>
+<h2>3. Write like a person</h2><ul><li>Use the lead's name and mention what they asked about.</li><li>Plain text or very simple HTML, no images, no attachments.</li><li>One or two links at most, written out in full. Link shorteners like bit.ly are a classic spam signal.</li><li>No all-caps subject, no "!!!", no "click here" or "100% free".</li><li>Never send a message with a broken placeholder such as <code>Hello {{ $json.name }}</code> or <code>Hello undefined</code>.</li></ul>
+<h2>4. Only reply to real leads</h2><p>Bots fill forms with fake addresses. Replying to them causes bounces, and bounces hurt your sender reputation. Filter bot submissions first: see <a href="block-contact-form-spam-n8n.html">how to block contact-form spam in n8n</a>.</p>
+<h2>5. Check each reply before it is sent</h2><p>Put a <strong>Code</strong> node (<em>Run Once for Each Item</em>) right before your email node. It expects the fields <code>to</code>, <code>subject</code> and <code>text</code> (or <code>html</code>), so build them in a <strong>Set</strong> node first. Paste:</p>
+<pre><code>// Pre-send check for an automatic reply. Expects $json.to, $json.subject, $json.text (and optional $json.html).
+const SPAMMY = /\b(free money|act now|100% free|risk[- ]free|guaranteed|click here|winner|urgent|gratuit à 100|cliquez ici|gagnant|offre exceptionnelle)\b/i;
+
+function htmlToText(h) {
+  return String(h || &#x27;&#x27;)
+    .replace(/&lt;(br|\/p|\/div|\/li|\/h\d)[^&gt;]*&gt;/gi, &#x27;\n&#x27;)
+    .replace(/&lt;[^&gt;]+&gt;/g, &#x27;&#x27;)
+    .replace(/&amp;nbsp;/g, &#x27; &#x27;).replace(/&amp;amp;/g, &#x27;&amp;&#x27;).replace(/&amp;lt;/g, &#x27;&lt;&#x27;).replace(/&amp;gt;/g, &#x27;&gt;&#x27;)
+    .replace(/[ \t]+\n/g, &#x27;\n&#x27;).replace(/\n{3,}/g, &#x27;\n\n&#x27;).trim();
+}
+
+function checkReply(m) {
+  const to = String(m.to || &#x27;&#x27;).trim().toLowerCase();
+  const subject = String(m.subject || &#x27;&#x27;).trim();
+  const text = String(m.text || &#x27;&#x27;).trim() || htmlToText(m.html);
+  const all = subject + &#x27;\n&#x27; + text;
+  const issues = [];
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(to)) issues.push(&#x27;invalid-recipient&#x27;);
+  if (!subject) issues.push(&#x27;empty-subject&#x27;);
+  if (subject.length &gt; 78) issues.push(&#x27;long-subject&#x27;);
+  const letters = subject.replace(/[^A-Za-zÀ-ÿ]/g, &#x27;&#x27;);
+  if (letters.length &gt;= 8 &amp;&amp; letters === letters.toUpperCase()) issues.push(&#x27;subject-all-caps&#x27;);
+  if (/[!?]{2,}/.test(subject)) issues.push(&#x27;subject-punctuation&#x27;);
+  if (text.length &lt; 40) issues.push(&#x27;body-too-short&#x27;);
+  const links = (all.match(/https?:\/\//gi) || []).length;
+  if (links &gt; 3) issues.push(&#x27;too-many-links&#x27;);
+  if (/https?:\/\/(bit\.ly|tinyurl\.com|t\.co|goo\.gl|ow\.ly|is\.gd)\//i.test(all)) issues.push(&#x27;url-shortener&#x27;);
+  if (SPAMMY.test(all)) issues.push(&#x27;spam-phrase&#x27;);
+  if (/\{\{|\}\}|undefined|null\b/.test(all)) issues.push(&#x27;unfilled-placeholder&#x27;);
+  return { to, subject, text, ok: issues.length === 0, issues };
+}
+
+return { json: { ...$json, ...checkReply($json) } };</code></pre>
+<p>It returns <code>ok</code> and a list of <code>issues</code>: invalid recipient, empty or very long subject, all-caps subject, "!!" or "??", body under 40 characters, more than three links, link shorteners, common spam phrases in English and French, and unfilled placeholders. If you only have HTML it also builds the plain-text version in <code>text</code>, which you can send as the text part. We tested it in Node on eleven cases, including a clean English reply, a clean French HTML reply and each problem on its own.</p>
+<p>Then add an <strong>If</strong> node on <code>{{ $json.ok }}</code>. True: send the email. False: send yourself an alert with <code>{{ $json.issues.join(', ') }}</code> (a <a href="n8n-telegram-hot-lead-alert.html">Telegram alert</a> works well) so you can answer by hand. A lead who gets a slightly late reply from a person is better than one who gets nothing.</p>
+<h2>6. Test once, then watch</h2><ul><li>Send test replies to a Gmail and an Outlook address and check they arrive in the inbox.</li><li>Keep volume natural. An auto-reply goes only to people who just wrote to you, which is exactly what mail providers expect.</li><li>If a lead says they found you in spam, check the "Show original" results again first.</li></ul>
+<p>Need the reply itself? Start with the <a href="contact-form-auto-reply-n8n.html">instant contact-form reply</a>.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
