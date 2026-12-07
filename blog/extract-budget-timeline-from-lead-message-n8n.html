@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Extract budget and timeline from a lead&#x27;s message in n8n (no AI)</title><meta name="description" content="Turn &quot;budget £250k, within 3 months&quot; into budgetMin, budgetMax, currency and timeline fields: k/M suffixes, ranges, EN/FR phrases, phone numbers and m² ignored. Tested n8n Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/extract-budget-timeline-from-lead-message-n8n.html">
+<meta property="og:title" content="Extract budget and timeline from a lead&#x27;s message in n8n (no AI)"><meta property="og:description" content="Turn &quot;budget £250k, within 3 months&quot; into budgetMin, budgetMax, currency and timeline fields: k/M suffixes, ranges, EN/FR phrases, phone numbers and m² ignored. Tested n8n Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Extract budget and timeline from a lead's message in n8n (no AI)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Extract budget and timeline from a lead&#x27;s message in n8n (no AI)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Most leads write their budget and timing in the free-text message: "budget £250k, within 3 months", "between $200,000 and $250,000", "just looking for now". If that stays buried in a sentence, you cannot sort, score or route on it. One Code node in n8n reads the message (or a dedicated budget field) and adds clean numbers you can use in the next nodes.</p>
+<h2>What it extracts</h2><ul><li><strong>Budget</strong>: <code>budgetMin</code>, <code>budgetMax</code>, <code>budgetCurrency</code> (EUR, GBP, USD or empty) and <code>budgetText</code> (the words it read). It understands <code>250k</code>, <code>1.5 million</code>, <code>1,2 M€</code>, <code>300.000</code>, <code>450 000 €</code>, <code>$200,000</code>, ranges ("between X and Y", "entre 280 et 320 k€") and limits ("up to", "max", "at least", "from").</li><li><strong>Timeline</strong>: <code>timelineDays</code> and <code>timelineLabel</code> (<code>asap</code>, <code>soon</code> ≤ 30 days, <code>months</code> ≤ 180, <code>later</code>, <code>browsing</code> or <code>unknown</code>) from phrases like "within 3 months", "next month", "urgent", "no rush", in English and French.</li><li><strong>What it ignores</strong>: phone numbers, years, surfaces (<code>70 m2</code>, <code>120 m²</code>), bedroom counts and distances like "5 m from the station". A bare number counts as a budget only with a currency, a <code>k</code>/<code>M</code> suffix, or a word like "budget" or "max" just before it.</li></ul>
+<h2>The Code node</h2><p>Mode <em>Run Once for Each Item</em>, after your trigger or field-mapping node. Add field names to the <code>pick([...])</code> lists if your form uses others. Every original field is kept:</p>
+<pre><code>// n8n Code node — mode &quot;Run Once for Each Item&quot;. Reads budget + timeline from the lead&#x27;s fields/message (EN/FR).
+const lead = $json;
+const pick = keys =&gt; { for (const k of keys) if (lead[k] != null &amp;&amp; String(lead[k]).trim() !== &#x27;&#x27;) return String(lead[k]); return &#x27;&#x27;; };
+const budgetField = pick([&#x27;budget&#x27;, &#x27;Budget&#x27;, &#x27;price&#x27;, &#x27;prix&#x27;, &#x27;budgetMax&#x27;]);
+const text = pick([&#x27;message&#x27;, &#x27;Message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;, &#x27;commentaire&#x27;, &#x27;details&#x27;, &#x27;description&#x27;, &#x27;project&#x27;, &#x27;projet&#x27;]);
+const timeField = pick([&#x27;timeline&#x27;, &#x27;timeframe&#x27;, &#x27;delai&#x27;, &#x27;délai&#x27;, &#x27;when&#x27;, &#x27;quand&#x27;]);
+
+const NUM = &#x27;(\\d{1,3}(?:[ \\u00a0\\u202f.,]\\d{3})+|\\d+(?:[.,]\\d+)?)&#x27;;
+const AMOUNT = new RegExp(&#x27;(€|£|\\$)?\\s?&#x27; + NUM + &#x27;\\s?(millions?|mille|k|m(?=\\s?(?:€|£|\\$|eur|gbp|usd)|\\s*$|[,.;)!]))?(?![a-zà-ÿ²0-9])\\s?(€|£|\\$|eur(?:os?)?\\b|gbp\\b|usd\\b|dollars?\\b|pounds?\\b)?&#x27;, &#x27;gi&#x27;);
+const CUR = { &#x27;€&#x27;: &#x27;EUR&#x27;, &#x27;eur&#x27;: &#x27;EUR&#x27;, &#x27;euro&#x27;: &#x27;EUR&#x27;, &#x27;euros&#x27;: &#x27;EUR&#x27;, &#x27;£&#x27;: &#x27;GBP&#x27;, &#x27;gbp&#x27;: &#x27;GBP&#x27;, &#x27;pound&#x27;: &#x27;GBP&#x27;, &#x27;pounds&#x27;: &#x27;GBP&#x27;, &#x27;$&#x27;: &#x27;USD&#x27;, &#x27;usd&#x27;: &#x27;USD&#x27;, &#x27;dollar&#x27;: &#x27;USD&#x27;, &#x27;dollars&#x27;: &#x27;USD&#x27; };
+const MULT = { k: 1e3, mille: 1e3, m: 1e6, million: 1e6, millions: 1e6 };
+const BUDGET_WORD = /(budget|prix|price|max(imum)?|jusqu&#x27;?à|up to|around|environ|autour de|entre|between|from|à partir de|at least|au moins|under|moins de|over|plus de)\W*$/i;
+
+function toNumber(s) {
+  s = s.replace(/[   ]/g, &#x27;&#x27;);
+  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) return Number(s.replace(/[.,]/g, &#x27;&#x27;));
+  return Number(s.replace(&#x27;,&#x27;, &#x27;.&#x27;));
+}
+function scan(str, trusted) {
+  const out = [];
+  for (const m of str.matchAll(AMOUNT)) {
+    if (/^\s*(m2|m²|m\b|mètres?|metres?|sq|ft|pièces?|chambres?|beds?|bedrooms?|ans?\b|years?|%)/i.test(str.slice(m.index + m[0].length))) continue;
+    const raw = m[2].replace(/[   ]/g, &#x27;&#x27;);
+    out.push({ start: m.index, end: m.index + m[0].length, text: m[0].trim(), base: toNumber(m[2]),
+      mult: m[3] ? MULT[m[3].toLowerCase()] : null, cur: CUR[(m[1] || m[4] || &#x27;&#x27;).toLowerCase()] || null,
+      digits: raw.replace(/\D/g, &#x27;&#x27;).length, before: str.slice(Math.max(0, m.index - 25), m.index), trusted });
+  }
+  return out;
+}
+function budgetFrom(str, trusted) {
+  const c = scan(str, trusted);
+  for (let i = 0; i &lt; c.length; i++) {
+    const a = c[i], b = c[i + 1];
+    const between = b ? str.slice(a.end, b.start) : &#x27;&#x27;;
+    if (b &amp;&amp; /^\s*(-|–|to|and|et|à|a)\s*$/i.test(between)) { a.mult = a.mult || b.mult; a.cur = a.cur || b.cur; b.cur = b.cur || a.cur; a.pair = b; i++; }
+  }
+  const ok = x =&gt; x &amp;&amp; (x.trusted || x.cur || x.mult || (BUDGET_WORD.test(x.before) &amp;&amp; x.digits &lt;= 8));
+  for (const a of c) {
+    if (a.skip) continue;
+    const b = a.pair;
+    if (!ok(a) &amp;&amp; !ok(b)) continue;
+    const v = x =&gt; Math.round(x.base * (x.mult || 1));
+    if (b) { const lo = v(a), hi = v(b); return { min: Math.min(lo, hi), max: Math.max(lo, hi), cur: a.cur || b.cur, text: str.slice(a.start, b.end).trim() }; }
+    const val = v(a), pre = a.before;
+    if (val &lt; 50) continue;
+    if (/(max(imum)?|jusqu&#x27;?à|up to|under|moins de|pas plus de|no more than)\W*$/i.test(pre)) return { min: null, max: val, cur: a.cur, text: a.text };
+    if (/(min(imum)?|at least|au moins|à partir de|from|over|plus de)\W*$/i.test(pre)) return { min: val, max: null, cur: a.cur, text: a.text };
+    return { min: val, max: val, cur: a.cur, text: a.text };
+  }
+  return null;
+}
+const WORDN = { one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6, twelve: 12, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, douze: 12 };
+const UNIT = { day: 1, days: 1, jour: 1, jours: 1, week: 7, weeks: 7, semaine: 7, semaines: 7, month: 30, months: 30, mois: 30, year: 365, years: 365, an: 365, ans: 365, &#x27;année&#x27;: 365, &#x27;années&#x27;: 365 };
+function timelineFrom(str) {
+  const s = str.toLowerCase();
+  if (/(just looking|just browsing|no rush|not in a hurry|pas press[ée]|juste curieu|je me renseigne|simple renseignement)/.test(s)) return { days: null, label: &#x27;browsing&#x27; };
+  if (/(asap|as soon as possible|urgent|immediately|right away|dès que possible|au plus vite|immédiatement|rapidement|tout de suite)/.test(s)) return { days: 7, label: &#x27;asap&#x27; };
+  const m = s.match(/(?:within|in|in the next|next|dans|sous|d&#x27;ici|d’ici|en)\s+(?:les\s+|the\s+)?(\d+|one|a|an|two|three|four|five|six|twelve|un|une|deux|trois|quatre|cinq|six|douze)\s*(days?|weeks?|months?|years?|jours?|semaines?|mois|ans?|années?)\b/);
+  if (m) { const n = /^\d+$/.test(m[1]) ? Number(m[1]) : WORDN[m[1]]; return { days: n * UNIT[m[2]] }; }
+  const fixed = [[/(this week|cette semaine)/, 7], [/(next week|la semaine prochaine)/, 14], [/(this month|ce mois)/, 30], [/(next month|le mois prochain)/, 60], [/(this year|cette année)/, 180], [/(next year|l&#x27;année prochaine|l’année prochaine)/, 365]];
+  for (const [re, d] of fixed) if (re.test(s)) return { days: d };
+  return null;
+}
+const label = d =&gt; d == null ? &#x27;unknown&#x27; : d &lt;= 7 ? &#x27;asap&#x27; : d &lt;= 30 ? &#x27;soon&#x27; : d &lt;= 180 ? &#x27;months&#x27; : &#x27;later&#x27;;
+
+const b = (budgetField &amp;&amp; budgetFrom(budgetField, true)) || (text &amp;&amp; budgetFrom(text, false)) || null;
+const t = (timeField &amp;&amp; timelineFrom(timeField)) || (text &amp;&amp; timelineFrom(text)) || null;
+return { json: { ...lead,
+  budgetMin: b ? b.min : null, budgetMax: b ? b.max : null, budgetCurrency: b ? b.cur : null, budgetText: b ? b.text : &#x27;&#x27;,
+  timelineDays: t ? t.days : null, timelineLabel: t ? (t.label || label(t.days)) : &#x27;unknown&#x27; } };</code></pre>
+<p>Tested in Node on 24 cases, including £ and k€ budgets, a range with the suffix only on the second number, a French surface plus a maximum, a phone number and a year that must not become budgets, "around 500k" after a bedroom count, timelines in both languages and "just looking".</p>
+<h2>Use the result</h2><ul><li><strong>Scoring</strong>: add points when <code>budgetMax</code> is set or <code>timelineLabel</code> is <code>asap</code>/<code>soon</code> in your <a href="lead-scoring-n8n-without-ai.html">lead scoring node</a>.</li><li><strong>Alert</strong>: put the budget and timing in your <a href="slack-new-lead-alert-n8n.html">Slack</a> or <a href="n8n-telegram-hot-lead-alert.html">Telegram</a> alert so the agent sees them before calling.</li><li><strong>Route</strong>: send high budgets to a senior agent with an If node, or by area with <a href="route-leads-by-postcode-territory-n8n.html">postcode routing</a>.</li><li><strong>Log</strong>: add the six new columns to your <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead CRM</a>.</li></ul>
+<h2>Limits</h2><p>This reads what people write; it does not check that they can afford it. Free text is messy: keep <code>budgetText</code> in your sheet so a person can check odd values, and add a budget dropdown to your form if budget matters a lot. A number like "2 M" with no context is read as 2 million.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
