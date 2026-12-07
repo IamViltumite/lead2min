@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stop duplicate auto-replies when a lead submits your form twice (n8n)</title><meta name="description" content="Detect repeat form submissions from the same email or phone within 24 hours and skip the second auto-reply, without losing the message. Tested n8n Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/stop-duplicate-auto-replies-double-submit-n8n.html">
+<meta property="og:title" content="Stop duplicate auto-replies when a lead submits your form twice (n8n)"><meta property="og:description" content="Detect repeat form submissions from the same email or phone within 24 hours and skip the second auto-reply, without losing the message. Tested n8n Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Stop duplicate auto-replies when a lead submits your form twice (n8n)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Stop duplicate auto-replies when a lead submits your form twice (n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>People double-click submit buttons, reload the thank-you page, or fill in your form again an hour later because they are not sure it worked. If your n8n workflow answers every submission, that person gets two or three identical auto-replies and your sheet gets duplicate rows. It looks careless, and repeated identical emails are a spam signal. Here is a small Code node that spots a repeat submission from the same person within 24 hours, so you can skip the second reply and still keep the message.</p>
+<h2>How it works</h2><ol>
+<li>Your <strong>Webhook</strong> (or form trigger) receives the lead as usual.</li>
+<li>A <strong>Code</strong> node named <code>Duplicate check</code> builds keys from the email and the phone number and remembers them for 24 hours in the workflow's static data.</li>
+<li>An <strong>IF</strong> node on <code>isDuplicate</code>: new leads go to your normal auto-reply and sheet; repeats skip the reply and only get logged (or are appended to the first row's notes).</li></ol>
+<h2>The Code node</h2>
+<p>Set the Code node to <em>Run Once for All Items</em> and paste:</p>
+<pre><code>const WINDOW_HOURS = 24;
+function leadKeys(j) {
+  const keys = [];
+  let email = String(j.email || j.mail || j.courriel || &#x27;&#x27;).trim().toLowerCase();
+  const m = email.match(/^([^\s@+]+)(?:\+[^\s@]*)?@([^\s@]+\.[^\s@]+)$/);
+  if (m) keys.push(&#x27;e:&#x27; + m[1] + &#x27;@&#x27; + m[2]);
+  const digits = String(j.phone || j.telephone || j.tel || &#x27;&#x27;).replace(/\D/g, &#x27;&#x27;);
+  if (digits.length &gt;= 9) keys.push(&#x27;p:&#x27; + digits.slice(-9));
+  return keys;
+}
+function checkDuplicate(j, store, now) {
+  const win = WINDOW_HOURS * 3600000;
+  store.seen = store.seen || {};
+  for (const k of Object.keys(store.seen)) if (now - store.seen[k] &gt; win) delete store.seen[k];
+  const keys = leadKeys(j);
+  const hit = keys.find(k =&gt; store.seen[k] !== undefined);
+  const firstSeenAt = hit ? new Date(store.seen[hit]).toISOString() : null;
+  for (const k of keys) if (store.seen[k] === undefined) store.seen[k] = now;
+  return { ...j, isDuplicate: !!hit, duplicateKey: hit || &#x27;&#x27;, firstSeenAt, dedupeKeys: keys.length };
+}
+
+const store = $getWorkflowStaticData(&#x27;global&#x27;);
+return $input.all().map(i =&gt; ({ json: checkDuplicate(i.json, store, Date.now()) }));</code></pre>
+<p>What counts as the same person:</p><ul>
+<li><strong>Email</strong>, lower-cased, with any <code>+tag</code> removed: <code>Marie.Dupont+site@Gmail.com</code> and <code>marie.dupont@gmail.com</code> match. Dots are kept: only Gmail ignores them.</li>
+<li><strong>Phone</strong>: the last 9 digits, so <code>06 12 34 56 78</code> and <code>+33 6 12 34 56 78</code> match. Numbers with fewer than 9 digits are ignored rather than guessed.</li>
+<li>Field names <code>email</code>, <code>mail</code>, <code>courriel</code>, <code>phone</code>, <code>telephone</code>, <code>tel</code> are read. Rename them in <code>leadKeys</code> if your form uses others, or map them first (see the <a href="normalize-lead-phone-numbers-n8n.html">phone number guide</a>).</li></ul>
+<p>Each item gets <code>isDuplicate</code>, <code>duplicateKey</code> (which key matched), <code>firstSeenAt</code> and <code>dedupeKeys</code> (how many keys were found; 0 means no usable email or phone, so it is never flagged). Entries older than 24 hours are pruned on each run, so the store stays small. Change <code>WINDOW_HOURS</code> to taste. Tested in Node with nine cases: +tag and case, phone in two formats, a new email matched by phone, window expiry, no contact data, short phone, invalid email and pruning, plus the exact code on this page.</p>
+<h2>Two things to know about static data</h2><ul>
+<li><code>$getWorkflowStaticData</code> is only saved for <strong>production</strong> runs of an active workflow. Clicking <em>Test workflow</em> in the editor will not remember anything, so test with the production webhook URL.</li>
+<li>It is meant for small data. A 24-hour window of keys is fine; for a permanent check against every past lead, look the email up in Google Sheets instead (see the <a href="google-sheets-lead-crm-n8n-dedupe.html">Sheets lead CRM with dedupe</a>).</li></ul>
+<h2>What to do with a repeat</h2>
+<p>Don't drop it: the second message often adds detail ("sorry, I forgot to say it's for a 3-bedroom"). On the false branch of the IF, use Google Sheets <em>Append Row</em> with a <code>duplicateOf</code> column, or send yourself a short note. Only the customer-facing auto-reply is skipped. If you also alert your team, skip the alert for repeats too, or they will call the same person twice.</p>
+<p>Next steps: <a href="contact-form-auto-reply-n8n.html">the instant contact-form reply</a> and <a href="block-contact-form-spam-n8n.html">blocking contact-form spam</a>, which works well just before this check.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
