@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catch lead email typos before your auto-reply bounces (n8n Code node)</title><meta name="description" content="Detect gmial.com-style typos, wrong endings, disposable and test addresses in n8n before sending an instant reply. Suggests the fix, never overwrites. Tested Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/catch-lead-email-typos-n8n.html">
+<meta property="og:title" content="Catch lead email typos before your auto-reply bounces (n8n Code node)"><meta property="og:description" content="Detect gmial.com-style typos, wrong endings, disposable and test addresses in n8n before sending an instant reply. Suggests the fix, never overwrites. Tested Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Catch lead email typos before your auto-reply bounces (n8n Code node)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Catch lead email typos before your auto-reply bounces (n8n Code node)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>A good share of the leads that "never answer" simply typed their email wrong: <code>gmial.com</code>, <code>hotmail.con</code>, a missing letter. Your instant reply bounces, the lead thinks you ignored them, and every bounce makes your mailbox look a bit more like a spammer's. A small Code node in n8n catches the obvious mistakes before you send anything.</p>
+<h2>What it checks</h2><ul><li><strong>Format</strong>: one <code>@</code>, a dot in the domain, no double dots. Spaces, a <code>mailto:</code> prefix and a trailing dot or comma are cleaned first.</li><li><strong>Common typos</strong> on the big free providers (Gmail, Hotmail, Outlook, Yahoo, iCloud, Orange, Free, SFR, Wanadoo…) and on the ending (<code>.con</code>, <code>.cm</code>, <code>.ft</code>…). It suggests the fix; it never changes the address on its own.</li><li><strong>Disposable addresses</strong> (Yopmail, Mailinator, 10 Minute Mail…), often used by people who do not want to be contacted.</li><li><strong>Role or test addresses</strong> such as <code>noreply@</code> or <code>test@example.com</code>.</li></ul>
+<h2>The Code node</h2><p>Put it right after your form trigger or mapping node, mode <em>Run Once for Each Item</em>. It expects the address in <code>email</code> and adds <code>status</code> (<code>ok</code>, <code>typo</code>, <code>disposable</code>, <code>suspicious</code>, <code>invalid</code>), <code>suggestion</code> and <code>reason</code>, keeping all your other fields:</p>
+<pre><code>const TYPOS = {
+  &#x27;gmial.com&#x27;: &#x27;gmail.com&#x27;, &#x27;gmai.com&#x27;: &#x27;gmail.com&#x27;, &#x27;gamil.com&#x27;: &#x27;gmail.com&#x27;, &#x27;gmail.co&#x27;: &#x27;gmail.com&#x27;,
+  &#x27;gmail.fr&#x27;: &#x27;gmail.com&#x27;, &#x27;gmal.com&#x27;: &#x27;gmail.com&#x27;, &#x27;gnail.com&#x27;: &#x27;gmail.com&#x27;, &#x27;gmail.con&#x27;: &#x27;gmail.com&#x27;,
+  &#x27;hotmial.com&#x27;: &#x27;hotmail.com&#x27;, &#x27;hotmai.com&#x27;: &#x27;hotmail.com&#x27;, &#x27;hotmail.co&#x27;: &#x27;hotmail.com&#x27;, &#x27;hotmal.fr&#x27;: &#x27;hotmail.fr&#x27;,
+  &#x27;hotmial.fr&#x27;: &#x27;hotmail.fr&#x27;, &#x27;yaho.com&#x27;: &#x27;yahoo.com&#x27;, &#x27;yahoo.co&#x27;: &#x27;yahoo.com&#x27;, &#x27;yahooo.fr&#x27;: &#x27;yahoo.fr&#x27;,
+  &#x27;outlok.com&#x27;: &#x27;outlook.com&#x27;, &#x27;outloo.com&#x27;: &#x27;outlook.com&#x27;, &#x27;outlook.co&#x27;: &#x27;outlook.com&#x27;, &#x27;outlok.fr&#x27;: &#x27;outlook.fr&#x27;,
+  &#x27;iclod.com&#x27;: &#x27;icloud.com&#x27;, &#x27;icloud.co&#x27;: &#x27;icloud.com&#x27;, &#x27;orang.fr&#x27;: &#x27;orange.fr&#x27;, &#x27;orange.com&#x27;: &#x27;orange.fr&#x27;,
+  &#x27;wanado.fr&#x27;: &#x27;wanadoo.fr&#x27;, &#x27;wanadoo.com&#x27;: &#x27;wanadoo.fr&#x27;, &#x27;free.com&#x27;: &#x27;free.fr&#x27;, &#x27;sfr.com&#x27;: &#x27;sfr.fr&#x27;, &#x27;laposte.com&#x27;: &#x27;laposte.net&#x27;
+};
+const TLD_FIX = { con: &#x27;com&#x27;, cmo: &#x27;com&#x27;, ocm: &#x27;com&#x27;, vom: &#x27;com&#x27;, comm: &#x27;com&#x27;, cm: &#x27;com&#x27;, ft: &#x27;fr&#x27;, frr: &#x27;fr&#x27;, nte: &#x27;net&#x27; };
+const DISPOSABLE = [&#x27;mailinator.com&#x27;, &#x27;yopmail.com&#x27;, &#x27;yopmail.fr&#x27;, &#x27;guerrillamail.com&#x27;, &#x27;10minutemail.com&#x27;,
+  &#x27;temp-mail.org&#x27;, &#x27;trashmail.com&#x27;, &#x27;sharklasers.com&#x27;, &#x27;getnada.com&#x27;, &#x27;dispostable.com&#x27;, &#x27;maildrop.cc&#x27;, &#x27;tempmail.com&#x27;];
+const ROLE = [&#x27;noreply&#x27;, &#x27;no-reply&#x27;, &#x27;donotreply&#x27;, &#x27;test&#x27;, &#x27;example&#x27;, &#x27;admin&#x27;, &#x27;postmaster&#x27;];
+
+function checkEmail(raw) {
+  const email = String(raw || &#x27;&#x27;).trim().toLowerCase().replace(/^mailto:/, &#x27;&#x27;).replace(/[\s,;.]+$/, &#x27;&#x27;);
+  const out = { email, suggestion: &#x27;&#x27;, status: &#x27;ok&#x27;, reason: &#x27;&#x27; };
+  if (!email) return { ...out, status: &#x27;invalid&#x27;, reason: &#x27;empty&#x27; };
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email) || email.includes(&#x27;..&#x27;))
+    return { ...out, status: &#x27;invalid&#x27;, reason: &#x27;format&#x27; };
+  const [local, domain] = email.split(&#x27;@&#x27;);
+  const parts = domain.split(&#x27;.&#x27;);
+  const tld = parts.pop();
+  let fixed = TYPOS[domain] || &#x27;&#x27;;
+  if (!fixed &amp;&amp; TLD_FIX[tld]) fixed = parts.join(&#x27;.&#x27;) + &#x27;.&#x27; + TLD_FIX[tld];
+  if (fixed &amp;&amp; fixed !== domain) return { ...out, suggestion: local + &#x27;@&#x27; + fixed, status: &#x27;typo&#x27;, reason: domain + &#x27; -&gt; &#x27; + fixed };
+  if (DISPOSABLE.includes(domain)) return { ...out, status: &#x27;disposable&#x27;, reason: domain };
+  if (ROLE.includes(local) || domain === &#x27;example.com&#x27;) return { ...out, status: &#x27;suspicious&#x27;, reason: &#x27;role or test address&#x27; };
+  return out;
+}
+
+return { json: { ...$json, ...checkEmail($json.email) } };</code></pre>
+<p>Tested in Node on 14 cases: Gmail and Hotmail typos, a company domain ending in <code>.con</code>, a clean Orange address, Yopmail, <code>test@example.com</code>, <code>noreply@</code>, broken formats, empty input, a <code>mailto:</code> prefix with a trailing dot, and <code>.cm</code>.</p>
+<h2>Route the lead with a Switch node</h2><ul><li><code>ok</code> → send the normal <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a>.</li><li><code>typo</code> → do not email the wrong address. Save the lead with the suggestion and alert yourself (<a href="n8n-telegram-hot-lead-alert.html">Telegram</a> or <a href="slack-new-lead-alert-n8n.html">Slack</a>): "Lead Sara typed sara@gmial.com, probably sara@gmail.com". If you have a phone number, call or send a <a href="whatsapp-click-to-chat-lead-reply-n8n.html">WhatsApp link</a> to confirm.</li><li><code>disposable</code> or <code>suspicious</code> → save with a flag, no automatic email, lower the <a href="lead-scoring-n8n-without-ai.html">lead score</a>.</li><li><code>invalid</code> → save for review only.</li></ul>
+<h2>Even better: fix it on the form</h2><p>The same list can run in your form's JavaScript and show "Did you mean sara@gmail.com?" before the visitor submits. Keep the n8n check anyway, since many forms (<a href="facebook-lead-ads-instant-reply-n8n.html">Facebook Lead Ads</a>, <a href="google-ads-lead-form-webhook-n8n.html">Google Ads</a>, Tally…) do not let you add scripts.</p>
+<h2>Tips</h2><ul><li>Never correct the address silently: <code>orange.com</code> or <code>free.com</code> can be real company domains. Use the suggestion to ask, not to overwrite.</li><li>Add the typos you actually see in your sheet to the <code>TYPOS</code> list. Your own leads are the best source.</li><li>Fewer bounces also helps your other emails <a href="n8n-auto-reply-going-to-spam-fix.html">stay out of spam</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
