@@ -1,0 +1,59 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alerter l&#x27;équipe quand un prospect attend 15 minutes sans réponse (n8n + Google Sheets)</title><meta name="description" content="Un workflow n8n gratuit qui vérifie la feuille de prospects toutes les 5 minutes et alerte Telegram, Slack ou e-mail quand un nouveau prospect n&#x27;a pas de réponse humaine après 15 minutes. Nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/alerte-prospect-sans-reponse-15-minutes-n8n.html">
+<meta property="og:title" content="Alerter l&#x27;équipe quand un prospect attend 15 minutes sans réponse (n8n + Google Sheets)"><meta property="og:description" content="Un workflow n8n gratuit qui vérifie la feuille de prospects toutes les 5 minutes et alerte Telegram, Slack ou e-mail quand un nouveau prospect n&#x27;a pas de réponse humaine après 15 minutes. Nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Alerter l'\u00e9quipe quand un prospect attend 15 minutes sans r\u00e9ponse (n8n + Google Sheets)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Alerter l&#x27;équipe quand un prospect attend 15 minutes sans réponse (n8n + Google Sheets)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Une réponse automatique instantanée confirme au prospect que vous avez reçu son message. Elle ne répond pas à sa question. Si personne dans l'équipe ne le recontacte, il refroidit pendant que chacun pense qu'un collègue s'en occupe. Ce workflow vérifie votre feuille de prospects toutes les 5 minutes et envoie une alerte quand un nouveau prospect attend depuis plus de 15 minutes sans réponse humaine.</p>
+<h2>Les colonnes nécessaires</h2><p>Une ligne par prospect (voir le <a href="google-sheets-crm-prospects-n8n.html">guide CRM Google Sheets</a>) avec ces colonnes :</p><ul><li><code>receivedAt</code> : arrivée du prospect (date ISO, <code>jj/mm/aaaa hh:mm</code>, ou nombre date de Sheets). La colonne <code>date</code> est aussi acceptée.</li><li><code>status</code> : vide ou <code>nouveau</code> tant que personne ne s'en occupe.</li><li><code>firstReplyAt</code> : rempli quand une personne répond (à la main, ou par le workflow <a href="arreter-relances-quand-prospect-repond-n8n.html">de détection des réponses</a>).</li><li><code>escalatedAt</code> : rempli par ce workflow, pour une seule alerte par prospect.</li></ul>
+<h2>Le workflow</h2><ol><li><strong>Schedule Trigger</strong> : toutes les 5 minutes.</li><li><strong>Google Sheets → Get Row(s)</strong> sur l'onglet des prospects.</li><li>Nœud <strong>Code</strong> (<em>Run Once for All Items</em>) avec le code ci-dessous.</li><li>Votre nœud d'alerte : <a href="alerte-telegram-prospect-chaud-n8n.html">Telegram</a>, <a href="alerte-slack-nouveau-prospect-n8n.html">Slack</a>, <a href="alerte-discord-nouveau-prospect-n8n.html">Discord</a> ou e-mail, avec le texte <code>{{ $json.alert }}</code>.</li><li><strong>Google Sheets → Update Row</strong>, correspondance sur <code>row_number</code>, avec <code>escalatedAt</code> = <code>{{ $now.toISO() }}</code>.</li></ol>
+<pre><code>// Code node (Run Once for All Items): leads nobody has answered in time
+const LIMIT_MIN = 15;          // alert after this many minutes without a reply
+const MAX_AGE_DAYS = 3;        // ignore older rows (no alert flood on the first run)
+const OPEN = [&#x27;&#x27;, &#x27;new&#x27;, &#x27;nouveau&#x27;];
+const now = Date.now();
+
+function toMs(v) {
+  if (v === null || v === undefined || v === &#x27;&#x27;) return null;
+  if (typeof v === &#x27;number&#x27;) return Math.round((v - 25569) * 86400000); // Sheets serial (UTC)
+  const s = String(v).trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime();
+  const t = Date.parse(s);
+  return isNaN(t) ? null : t;
+}
+const filled = v =&gt; String(v ?? &#x27;&#x27;).trim() !== &#x27;&#x27;;
+
+const out = [];
+for (const item of $input.all()) {
+  const r = item.json;
+  if (!OPEN.includes(String(r.status ?? &#x27;&#x27;).trim().toLowerCase())) continue;
+  if (filled(r.firstReplyAt) || filled(r.escalatedAt)) continue;
+  const t = toMs(r.receivedAt ?? r.date);
+  if (t === null) continue;
+  const waited = Math.floor((now - t) / 60000);
+  if (waited &lt; LIMIT_MIN || waited &gt; MAX_AGE_DAYS * 1440) continue;
+  const name = String(r.name ?? r.nom ?? &#x27;&#x27;).trim() || &#x27;Unknown&#x27;;
+  const contact = [r.email, r.phone ?? r.telephone].filter(filled).map(String).join(&#x27;, &#x27;);
+  out.push({ json: {
+    row_number: r.row_number,
+    name, email: String(r.email ?? &#x27;&#x27;).trim(),
+    waited_min: waited,
+    alert: `Lead waiting ${waited} min without reply: ${name}${contact ? &#x27; (&#x27; + contact + &#x27;)&#x27; : &#x27;&#x27;}`,
+  }});
+}
+out.sort((a, b) =&gt; b.json.waited_min - a.json.waited_min);
+return out;</code></pre>
+<p>Ce qu'il fait :</p><ul><li>Garde les prospects ouverts (statut vide, <code>new</code> ou <code>nouveau</code>) sans <code>firstReplyAt</code> ni <code>escalatedAt</code>. Les colonnes <code>nom</code> et <code>telephone</code> sont reconnues.</li><li>Alerte après <code>LIMIT_MIN</code> minutes (15 par défaut) et ignore les lignes plus vieilles que <code>MAX_AGE_DAYS</code> : le premier lancement ne vous noie pas sous les anciens prospects.</li><li>Une date absente ou illisible fait ignorer la ligne au lieu de deviner.</li><li>Trie par attente la plus longue et prépare une ligne <code>alert</code> avec nom, e-mail et téléphone (texte en anglais : traduisez-le dans le code si besoin).</li></ul>
+<p>Testé dans Node sur 11 cas : prospect en retard, trop récent, déjà répondu, déjà signalé, statut fermé, colonnes françaises avec date <code>jj/mm/aaaa hh:mm</code>, nombre date de Sheets, ligne très ancienne, date absente ou invalide.</p>
+<h2>Conseils</h2><ul><li>Les dates texte <code>jj/mm/aaaa hh:mm</code> sont lues dans le fuseau du serveur n8n. Les dates ISO avec fuseau (ce qu'écrit <code>$now.toISO()</code>) évitent tout doute.</li><li>Hors horaires, personne ne peut répondre en 15 minutes : envoyez une <a href="reponse-automatique-hors-horaires-prospects-n8n.html">réponse automatique hors horaires</a> et ajoutez un nœud If avant l'alerte, ou augmentez <code>LIMIT_MIN</code>.</li><li>Une deuxième alerte plus forte après une heure ? Dupliquez le workflow avec une autre colonne (par exemple <code>escalated2At</code>) et une limite plus haute, envoyée au responsable.</li><li>Mesurez le résultat avec le <a href="mesurer-delai-reponse-prospects-google-sheets.html">suivi du délai de réponse dans Google Sheets</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
