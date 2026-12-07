@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sort real-estate leads by intent: buy, rent, sell or valuation (n8n, no AI)</title><meta name="description" content="Tag every real-estate form lead as buyer, tenant, seller, valuation or landlord from its message in English or French, then route each to the right reply. Tested n8n Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/real-estate-lead-intent-buy-rent-sell-n8n.html">
+<meta property="og:title" content="Sort real-estate leads by intent: buy, rent, sell or valuation (n8n, no AI)"><meta property="og:description" content="Tag every real-estate form lead as buyer, tenant, seller, valuation or landlord from its message in English or French, then route each to the right reply. Tested n8n Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Sort real-estate leads by intent: buy, rent, sell or valuation (n8n, no AI)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Sort real-estate leads by intent: buy, rent, sell or valuation (n8n, no AI)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>A real-estate contact form gets very different people: someone who wants to view a flat, a tenant looking for a rental, an owner who wants to sell, an owner who only wants a valuation, and a landlord looking for property management. If your n8n workflow sends all of them the same auto-reply, most of them get the wrong next step. A seller is your most valuable lead and should get a call today; a buyer should get the listing details and a viewing link. Here is a Code node that reads the message (English or French) and tags each lead with its intent, so you can route it.</p>
+<h2>How it works</h2><ol>
+<li>Your <strong>Webhook</strong> or form trigger receives the lead.</li>
+<li>A <strong>Code</strong> node named <code>Lead intent</code> adds <code>intent</code> (<code>buy</code>, <code>rent</code>, <code>sell</code>, <code>valuation</code>, <code>let</code> or <code>unknown</code>), <code>side</code> (<code>owner</code> or <code>seeker</code>) and <code>intentConfidence</code>.</li>
+<li>A <strong>Switch</strong> node on <code>intent</code> sends each lead to its own reply template, sheet tab or alert.</li></ol>
+<h2>The Code node</h2>
+<p>Set the Code node to <em>Run Once for All Items</em> and paste:</p>
+<pre><code>// Real-estate lead intent from the form message (EN/FR): buy, rent, sell, valuation, let, unknown
+const RULES = {
+  sell: [/\b(sell|selling) (my|our)\b/, /\bput (my|our) \w+ on the market\b/, /\blist (my|our) (house|home|flat|apartment|property)\b/,
+         /\b(vendre|vends|vendons) (mon|ma|mes|notre|nos)\b/, /\bmettre en vente\b/, /\bvente de (mon|ma|notre)\b/],
+  valuation: [/\bvaluation\b/, /\bappraisal\b/, /\bhow much is (my|our)\b/, /\bwhat is (my|our) \w+ worth\b/,
+              /\bestimation\b/, /\bestimer\b/, /\bcombien vaut\b/, /\bvaleur de (mon|ma|notre)\b/],
+  let: [/\brent(ing)? out\b/, /\blet (my|our)\b/, /\blandlord\b/, /\bproperty management\b/, /\btenants? for (my|our)\b/,
+        /\bmettre en location\b/, /\blouer (mon|ma|notre|nos)\b/, /\bgestion locative\b/, /\bbailleur\b/],
+  buy: [/\bbuy(ing)?\b/, /\bpurchas(e|ing)\b/, /\bfor sale\b/, /\bviewing\b/,
+        /\bach(at|eter|ete|etons)\b/, /\ba vendre\b/, /\bvisite[rz]?\b/, /\bacquerir\b/, /\bacquisition\b/],
+  rent: [/\brent(al|ing)?\b(?! out)/,
+         /\blouer (un|une)\b/, /\bcherche (une |un )?location\b/, /\ba louer\b/, /\blocation d.un/],
+};
+const ORDER = [&#x27;sell&#x27;, &#x27;valuation&#x27;, &#x27;let&#x27;, &#x27;buy&#x27;, &#x27;rent&#x27;];
+const SIDE = { sell: &#x27;owner&#x27;, valuation: &#x27;owner&#x27;, let: &#x27;owner&#x27;, buy: &#x27;seeker&#x27;, rent: &#x27;seeker&#x27; };
+const HINTS = { buy: &#x27;buy&#x27;, achat: &#x27;buy&#x27;, acheter: &#x27;buy&#x27;, rent: &#x27;rent&#x27;, location: &#x27;rent&#x27;, louer: &#x27;rent&#x27;, sell: &#x27;sell&#x27;, vente: &#x27;sell&#x27;, vendre: &#x27;sell&#x27;,
+  valuation: &#x27;valuation&#x27;, estimation: &#x27;valuation&#x27;, let: &#x27;let&#x27;, &#x27;gestion locative&#x27;: &#x27;let&#x27; };
+function norm(s) { return String(s || &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase().replace(/[’&#x27;]/g, &quot;&#x27;&quot;).replace(/\s+/g, &#x27; &#x27;); }
+function classifyIntent(lead) {
+  const hint = HINTS[norm(lead.intent || lead.type || lead.projet || &#x27;&#x27;).trim()];
+  if (hint) return { ...lead, intent: hint, side: SIDE[hint], intentConfidence: &#x27;form&#x27;, intentScores: {} };
+  const text = norm([lead.subject, lead.message, lead.msg, lead.comments, lead.commentaire].filter(Boolean).join(&#x27; &#x27;));
+  const scores = {};
+  for (const k of ORDER) scores[k] = RULES[k].filter(r =&gt; r.test(text)).length;
+  const ranked = ORDER.slice().sort((a, b) =&gt; scores[b] - scores[a] || ORDER.indexOf(a) - ORDER.indexOf(b));
+  const top = ranked[0], second = ranked[1];
+  if (!scores[top]) return { ...lead, intent: &#x27;unknown&#x27;, side: &#x27;&#x27;, intentConfidence: &#x27;none&#x27;, intentScores: scores };
+  return { ...lead, intent: top, side: SIDE[top], intentConfidence: scores[top] &gt; scores[second] ? &#x27;clear&#x27; : &#x27;mixed&#x27;, intentScores: scores };
+}
+
+return $input.all().map(i =&gt; ({ json: classifyIntent(i.json) }));</code></pre>
+<h2>What it does</h2><ul>
+<li>If your form already has a project field (<code>intent</code>, <code>type</code> or <code>projet</code>) with a known value such as <code>Buy</code>, <code>Location</code> or <code>Estimation</code>, that wins and <code>intentConfidence</code> is <code>form</code>. A dropdown on the form is always more reliable than guessing from text.</li>
+<li>Otherwise it reads <code>subject</code>, <code>message</code>, <code>msg</code>, <code>comments</code> and <code>commentaire</code>, removes accents, and counts matching phrases per intent: "selling our house", "vendre notre maison", "valuation", "estimation", "rent out", "gestion locative", "viewing", "à vendre", "looking to rent", "cherche une location"...</li>
+<li>"For sale" and "à vendre" count as <strong>buy</strong> (the person is looking at a listing), while "sell my" and "vendre mon" count as <strong>sell</strong>. "Rent out" is a landlord, not a tenant.</li>
+<li>On a tie the owner side wins (sell, then valuation, then let), and <code>intentConfidence</code> is <code>mixed</code>: "we want to sell our house and need a valuation" is a seller either way. With no match at all you get <code>unknown</code>; send those to your general reply and let a human read them.</li></ul>
+<p>Tested in Node with 15 cases in both languages (viewing, listing "à vendre", selling, valuation, rental search, landlord, form field override, no match, mixed), plus the exact code on this page. It is a keyword list, not AI: it will miss unusual wording, so check the <code>unknown</code> and <code>mixed</code> rows in your sheet for a few weeks and add phrases to <code>RULES</code>.</p>
+<h2>Route by intent</h2><ul>
+<li><strong>sell / valuation</strong>: reply with your valuation booking link and alert the agent straight away (see the <a href="n8n-telegram-hot-lead-alert.html">Telegram hot-lead alert</a>). Owners often contact two or three agencies; the first to call usually gets the appointment.</li>
+<li><strong>buy</strong>: reply with the listing details and viewing slots, then add the buyer's criteria to your list for <a href="new-listing-alerts-matching-buyers-n8n.html">new-listing alerts</a>.</li>
+<li><strong>rent</strong>: reply with the documents you need for an application.</li>
+<li><strong>let</strong>: send it to whoever handles property management.</li></ul>
+<p>It combines well with <a href="extract-budget-timeline-from-lead-message-n8n.html">budget and timeline extraction</a>, <a href="route-leads-by-postcode-territory-n8n.html">routing by postcode</a> and <a href="lead-scoring-n8n-without-ai.html">rule-based lead scoring</a>: a seller with a timeline of under three months is the lead to call first.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Ready-made version:</strong> the Lead2Min Real-Estate Pack contains this workflow (viewing reminders + new-listing alerts), the 3 sheet templates and a FR/EN setup guide. One-time $19.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

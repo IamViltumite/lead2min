@@ -1,0 +1,66 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Détecter le projet d&#x27;un prospect immobilier : achat, location, vente ou estimation (n8n, sans IA)</title><meta name="description" content="Classez chaque demande du formulaire de l&#x27;agence en achat, location, vente, estimation ou gestion locative à partir du message, en français ou en anglais, puis envoyez la bonne réponse. Nœud Code n8n testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/detecter-projet-prospect-immobilier-achat-location-vente-n8n.html">
+<meta property="og:title" content="Détecter le projet d&#x27;un prospect immobilier : achat, location, vente ou estimation (n8n, sans IA)"><meta property="og:description" content="Classez chaque demande du formulaire de l&#x27;agence en achat, location, vente, estimation ou gestion locative à partir du message, en français ou en anglais, puis envoyez la bonne réponse. Nœud Code n8n testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"D\u00e9tecter le projet d'un prospect immobilier : achat, location, vente ou estimation (n8n, sans IA)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Détecter le projet d&#x27;un prospect immobilier : achat, location, vente ou estimation (n8n, sans IA)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Le formulaire de contact d'une agence immobilière reçoit des demandes très différentes : quelqu'un qui veut visiter un appartement, un locataire qui cherche une location, un propriétaire qui veut vendre, un autre qui veut seulement une estimation, et un bailleur qui cherche une gestion locative. Si votre workflow n8n leur envoie la même réponse automatique, la plupart reçoivent la mauvaise suite. Un vendeur est votre prospect le plus précieux et doit être rappelé dans la journée ; un acheteur doit recevoir le descriptif du bien et un lien de visite. Voici un nœud Code qui lit le message (en français ou en anglais) et marque chaque prospect avec son projet, pour l'orienter.</p>
+<h2>Le principe</h2><ol>
+<li>Votre <strong>Webhook</strong> ou déclencheur de formulaire reçoit le prospect.</li>
+<li>Un nœud <strong>Code</strong> nommé <code>Lead intent</code> ajoute <code>intent</code> (<code>buy</code> achat, <code>rent</code> location, <code>sell</code> vente, <code>valuation</code> estimation, <code>let</code> mise en location ou <code>unknown</code>), <code>side</code> (<code>owner</code> propriétaire ou <code>seeker</code> chercheur) et <code>intentConfidence</code>.</li>
+<li>Un nœud <strong>Switch</strong> sur <code>intent</code> envoie chaque prospect vers son modèle de réponse, son onglet de tableau ou son alerte.</li></ol>
+<h2>Le nœud Code</h2>
+<p>Réglez le nœud Code sur <em>Run Once for All Items</em> et collez :</p>
+<pre><code>// Real-estate lead intent from the form message (EN/FR): buy, rent, sell, valuation, let, unknown
+const RULES = {
+  sell: [/\b(sell|selling) (my|our)\b/, /\bput (my|our) \w+ on the market\b/, /\blist (my|our) (house|home|flat|apartment|property)\b/,
+         /\b(vendre|vends|vendons) (mon|ma|mes|notre|nos)\b/, /\bmettre en vente\b/, /\bvente de (mon|ma|notre)\b/],
+  valuation: [/\bvaluation\b/, /\bappraisal\b/, /\bhow much is (my|our)\b/, /\bwhat is (my|our) \w+ worth\b/,
+              /\bestimation\b/, /\bestimer\b/, /\bcombien vaut\b/, /\bvaleur de (mon|ma|notre)\b/],
+  let: [/\brent(ing)? out\b/, /\blet (my|our)\b/, /\blandlord\b/, /\bproperty management\b/, /\btenants? for (my|our)\b/,
+        /\bmettre en location\b/, /\blouer (mon|ma|notre|nos)\b/, /\bgestion locative\b/, /\bbailleur\b/],
+  buy: [/\bbuy(ing)?\b/, /\bpurchas(e|ing)\b/, /\bfor sale\b/, /\bviewing\b/,
+        /\bach(at|eter|ete|etons)\b/, /\ba vendre\b/, /\bvisite[rz]?\b/, /\bacquerir\b/, /\bacquisition\b/],
+  rent: [/\brent(al|ing)?\b(?! out)/,
+         /\blouer (un|une)\b/, /\bcherche (une |un )?location\b/, /\ba louer\b/, /\blocation d.un/],
+};
+const ORDER = [&#x27;sell&#x27;, &#x27;valuation&#x27;, &#x27;let&#x27;, &#x27;buy&#x27;, &#x27;rent&#x27;];
+const SIDE = { sell: &#x27;owner&#x27;, valuation: &#x27;owner&#x27;, let: &#x27;owner&#x27;, buy: &#x27;seeker&#x27;, rent: &#x27;seeker&#x27; };
+const HINTS = { buy: &#x27;buy&#x27;, achat: &#x27;buy&#x27;, acheter: &#x27;buy&#x27;, rent: &#x27;rent&#x27;, location: &#x27;rent&#x27;, louer: &#x27;rent&#x27;, sell: &#x27;sell&#x27;, vente: &#x27;sell&#x27;, vendre: &#x27;sell&#x27;,
+  valuation: &#x27;valuation&#x27;, estimation: &#x27;valuation&#x27;, let: &#x27;let&#x27;, &#x27;gestion locative&#x27;: &#x27;let&#x27; };
+function norm(s) { return String(s || &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase().replace(/[’&#x27;]/g, &quot;&#x27;&quot;).replace(/\s+/g, &#x27; &#x27;); }
+function classifyIntent(lead) {
+  const hint = HINTS[norm(lead.intent || lead.type || lead.projet || &#x27;&#x27;).trim()];
+  if (hint) return { ...lead, intent: hint, side: SIDE[hint], intentConfidence: &#x27;form&#x27;, intentScores: {} };
+  const text = norm([lead.subject, lead.message, lead.msg, lead.comments, lead.commentaire].filter(Boolean).join(&#x27; &#x27;));
+  const scores = {};
+  for (const k of ORDER) scores[k] = RULES[k].filter(r =&gt; r.test(text)).length;
+  const ranked = ORDER.slice().sort((a, b) =&gt; scores[b] - scores[a] || ORDER.indexOf(a) - ORDER.indexOf(b));
+  const top = ranked[0], second = ranked[1];
+  if (!scores[top]) return { ...lead, intent: &#x27;unknown&#x27;, side: &#x27;&#x27;, intentConfidence: &#x27;none&#x27;, intentScores: scores };
+  return { ...lead, intent: top, side: SIDE[top], intentConfidence: scores[top] &gt; scores[second] ? &#x27;clear&#x27; : &#x27;mixed&#x27;, intentScores: scores };
+}
+
+return $input.all().map(i =&gt; ({ json: classifyIntent(i.json) }));</code></pre>
+<h2>Ce qu'il fait</h2><ul>
+<li>Si votre formulaire a déjà un champ projet (<code>intent</code>, <code>type</code> ou <code>projet</code>) avec une valeur connue comme <code>Achat</code>, <code>Location</code> ou <code>Estimation</code>, elle l'emporte et <code>intentConfidence</code> vaut <code>form</code>. Une liste déroulante sur le formulaire est toujours plus fiable que de deviner à partir du texte.</li>
+<li>Sinon il lit <code>subject</code>, <code>message</code>, <code>msg</code>, <code>comments</code> et <code>commentaire</code>, retire les accents et compte les expressions trouvées pour chaque projet : « vendre notre maison », « selling our house », « estimation », « valuation », « gestion locative », « rent out », « visiter », « à vendre », « cherche une location »...</li>
+<li>« À vendre » et « for sale » comptent comme <strong>achat</strong> (la personne regarde une annonce), alors que « vendre mon » et « sell my » comptent comme <strong>vente</strong>. « Mettre en location mon appartement » est un bailleur, pas un locataire.</li>
+<li>En cas d'égalité le côté propriétaire gagne (vente, puis estimation, puis mise en location) et <code>intentConfidence</code> vaut <code>mixed</code> : « nous voulons vendre notre maison et aimerions une estimation » est un vendeur dans tous les cas. Sans aucune correspondance, vous obtenez <code>unknown</code> : envoyez la réponse générale et laissez une personne lire le message.</li></ul>
+<p>Testé sous Node avec 15 cas dans les deux langues (visite, annonce « à vendre », vente, estimation, recherche de location, bailleur, champ du formulaire prioritaire, aucune correspondance, cas mixte), ainsi que le code exact de cette page. C'est une liste de mots-clés, pas de l'IA : elle ratera des formulations inhabituelles. Surveillez quelques semaines les lignes <code>unknown</code> et <code>mixed</code> de votre tableau et ajoutez des expressions dans <code>RULES</code>.</p>
+<h2>Orienter selon le projet</h2><ul>
+<li><strong>vente / estimation</strong> : répondez avec votre lien de prise de rendez-vous d'estimation et alertez l'agent tout de suite (voir l'<a href="alerte-telegram-prospect-chaud-n8n.html">alerte Telegram prospect chaud</a>). Un propriétaire contacte souvent deux ou trois agences ; la première qui rappelle obtient généralement le rendez-vous.</li>
+<li><strong>achat</strong> : répondez avec le descriptif et des créneaux de visite, puis ajoutez ses critères à votre liste d'<a href="alerte-nouveaux-biens-acheteurs-n8n.html">alertes nouveaux biens</a>.</li>
+<li><strong>location</strong> : répondez avec la liste des pièces du dossier de location.</li>
+<li><strong>mise en location</strong> : transmettez à la personne qui gère la gestion locative.</li></ul>
+<p>À combiner avec l'<a href="extraire-budget-delai-message-prospect-n8n.html">extraction du budget et du délai</a>, l'<a href="attribuer-prospect-secteur-code-postal-n8n.html">attribution par code postal</a> et le <a href="scoring-prospects-n8n-sans-ia.html">scoring sans IA</a> : un vendeur qui veut vendre dans les trois mois est le prospect à rappeler en premier.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Version prête à l'emploi :</strong> le pack Lead2Min Immobilier contient ce workflow (rappels de visite + alertes nouveaux biens), les 3 modèles de tableau et un guide FR/EN. Paiement unique de 19 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
