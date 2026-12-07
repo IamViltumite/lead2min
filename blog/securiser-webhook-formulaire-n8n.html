@@ -1,0 +1,53 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protéger le webhook de votre formulaire n8n (origine + limite de fréquence)</title><meta name="description" content="Bloquez les faux appels vers un webhook n8n public : quand utiliser Header Auth, et un nœud Code testé qui contrôle l&#x27;origine et limite les envois par IP, avec ses limites."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/securiser-webhook-formulaire-n8n.html">
+<meta property="og:title" content="Protéger le webhook de votre formulaire n8n (origine + limite de fréquence)"><meta property="og:description" content="Bloquez les faux appels vers un webhook n8n public : quand utiliser Header Auth, et un nœud Code testé qui contrôle l&#x27;origine et limite les envois par IP, avec ses limites."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Prot\u00e9ger le webhook de votre formulaire n8n (origine + limite de fr\u00e9quence)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Protéger le webhook de votre formulaire n8n (origine + limite de fréquence)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Dès que votre formulaire de contact envoie vers un nœud <strong>Webhook</strong> n8n, cette URL est publique : n'importe qui peut la lire dans le code de la page, lui envoyer n'importe quoi ou l'appeler des centaines de fois. Chaque faux appel peut déclencher une réponse automatique, remplir votre Google Sheet et alerter l'équipe. Voici une protection simple et gratuite, avec un nœud Code testé.</p>
+<h2>D'abord : quel type d'expéditeur avez-vous ?</h2><ul><li><strong>De serveur à serveur</strong> (un outil de formulaire ou une extension qui appelle n8n depuis son serveur et permet d'ajouter un en-tête) : utilisez l'option intégrée du nœud Webhook <em>Authentication → Header Auth</em>. Créez un long secret aléatoire, mettez-le dans l'identifiant et ajoutez le même en-tête dans l'outil de formulaire. Les appels sans ce secret reçoivent une erreur 403. C'est une vraie authentification.</li><li><strong>Du navigateur vers n8n</strong> (votre propre formulaire HTML ou du JavaScript qui poste directement au webhook) : tout secret dans la page est visible par tous, donc Header Auth ne sert à rien. Utilisez plutôt les contrôles ci-dessous.</li></ul>
+<h2>Le nœud Code « garde »</h2><p>Dans le nœud Webhook, réglez <em>Respond</em> sur <em>Using 'Respond to Webhook' Node</em>. Ajoutez juste après un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) et collez :</p>
+<pre><code>// Settings: your site addresses (no trailing slash) and the limit per visitor IP
+const ALLOWED_ORIGINS = [&#x27;https://example.com&#x27;, &#x27;https://www.example.com&#x27;];
+const MAX_PER_HOUR = 5;
+const HOUR = 3600000;
+const now = Date.now();
+
+const h = $json.headers || {};
+const origin = String(h.origin || &#x27;&#x27;).toLowerCase().replace(/\/+$/, &#x27;&#x27;);
+const referer = String(h.referer || &#x27;&#x27;).toLowerCase();
+const ip = String(h[&#x27;x-forwarded-for&#x27;] || h[&#x27;x-real-ip&#x27;] || &#x27;&#x27;).split(&#x27;,&#x27;)[0].trim() || &#x27;unknown&#x27;;
+
+let reason = &#x27;&#x27;;
+const fromSite = ALLOWED_ORIGINS.some(o =&gt; origin === o || referer === o || referer.startsWith(o + &#x27;/&#x27;));
+if (!fromSite) reason = &#x27;origin&#x27;;
+
+// Rate limit, remembered between production runs
+const store = $getWorkflowStaticData(&#x27;global&#x27;);
+store.hits = store.hits || {};
+for (const k of Object.keys(store.hits)) {
+  store.hits[k] = store.hits[k].filter(t =&gt; now - t &lt; HOUR);
+  if (!store.hits[k].length) delete store.hits[k];
+}
+if (Object.keys(store.hits).length &gt; 1000) store.hits = {}; // keep memory small
+const hits = store.hits[ip] || [];
+if (!reason &amp;&amp; hits.length &gt;= MAX_PER_HOUR) reason = &#x27;rate_limit&#x27;;
+if (!reason) { hits.push(now); store.hits[ip] = hits; }
+
+const body = typeof $json.body === &#x27;object&#x27; &amp;&amp; $json.body ? $json.body : {};
+return { json: { ...body, _allowed: !reason, _reject_reason: reason, _ip: ip } };</code></pre>
+<p>Ce qu'il fait :</p><ul><li><strong>Contrôle d'origine</strong> : les navigateurs envoient un en-tête <code>Origin</code> ou <code>Referer</code>. L'appel n'est accepté que s'il vient d'une des adresses de votre site (à remplacer dans <code>ALLOWED_ORIGINS</code>). Les domaines imitateurs comme <code>example.com.evil.test</code> sont refusés.</li><li><strong>Limite de fréquence</strong> : 5 envois maximum par adresse IP et par heure (modifiez <code>MAX_PER_HOUR</code>). Les appels refusés ne consomment pas le quota et les anciens envois expirent après une heure.</li><li>Il renvoie les champs du formulaire, plus <code>_allowed</code>, <code>_reject_reason</code> (<code>origin</code> ou <code>rate_limit</code>) et <code>_ip</code>.</li></ul>
+<p>Testé sous Node sur 10 cas : origine autorisée, origine étrangère, referer avec chemin, domaine imitateur, origine en majuscules avec barre finale, 6e appel dans l'heure, expiration après une heure, en-têtes ou corps absents.</p>
+<h2>Aiguiller les appels acceptés et refusés</h2><ol><li>Ajoutez un nœud <strong>If</strong> : <code>{{ $json._allowed }}</code> est vrai.</li><li>Branche <em>true</em> : votre flux normal (filtre anti-spam, Google Sheets, réponse instantanée), puis un nœud <strong>Respond to Webhook</strong> avec le code 200.</li><li>Branche <em>false</em> : un nœud <strong>Respond to Webhook</strong> avec le code 403 (ou 429 pour <code>rate_limit</code>), et rien d'autre : ni e-mail, ni ligne dans la feuille.</li></ol>
+<h2>Les limites, honnêtement</h2><ul><li>La limite de fréquence utilise <code>$getWorkflowStaticData</code>. n8n ne l'enregistre que lors des exécutions de production d'un workflow <em>actif</em>, pas quand vous cliquez sur <em>Test workflow</em>. Testez avec l'URL de production.</li><li><code>Origin</code> et <code>Referer</code> peuvent être falsifiés par un script qui n'est pas un navigateur. Ce contrôle arrête les abus occasionnels et les robots qui postent depuis d'autres sites, pas un attaquant déterminé.</li><li>L'IP vient de <code>X-Forwarded-For</code>. Elle n'est fiable que si n8n est derrière un proxy que vous maîtrisez (n8n Cloud, Cloudflare, un reverse proxy) qui pose cet en-tête. Sinon tous les appels peuvent partager la même IP : augmentez alors la limite.</li><li>Combinez-le avec des contrôles du contenu (champ piège, temps de saisie, liens) : voir <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire avec n8n</a>.</li></ul>
+<p>Étape suivante : envoyez au prospect une <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a> et enregistrez-le dans un <a href="google-sheets-crm-prospects-n8n.html">CRM Google Sheets</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
