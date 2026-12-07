@@ -1,0 +1,73 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nettoyer le nom des prospects avant la réponse automatique (n8n)</title><meta name="description" content="Corrigez majuscules, minuscules, particules, « DUPONT Marie », civilités et noms bidon comme « test » dans n8n avant le « Bonjour » automatique. Nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/nettoyer-nom-prospect-reponse-automatique-n8n.html">
+<meta property="og:title" content="Nettoyer le nom des prospects avant la réponse automatique (n8n)"><meta property="og:description" content="Corrigez majuscules, minuscules, particules, « DUPONT Marie », civilités et noms bidon comme « test » dans n8n avant le « Bonjour » automatique. Nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Nettoyer le nom des prospects avant la r\u00e9ponse automatique (n8n)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Nettoyer le nom des prospects avant la réponse automatique (n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Une réponse automatique qui commence par « Bonjour JEAN-PIERRE DE LA FONTAINE » ou « Bonjour sara@gmail.com » sent le robot, et pour cause. Les gens tapent leur nom en majuscules, tout en minuscules, avec « M. » devant, le nom de famille d'abord, ou bien « test ». Un petit nœud Code dans n8n nettoie le nom avant qu'il arrive dans la formule de politesse : le premier message a l'air écrit par une personne.</p>
+<h2>Ce qu'il fait</h2><ul><li><strong>Trouve le nom</strong> dans <code>firstName</code>/<code>lastName</code> (ou <code>first_name</code>, <code>prenom</code>…) ou dans un seul champ <code>name</code>/<code>full_name</code>/<code>nom</code>.</li><li><strong>Corrige la casse</strong> des mots tapés tout en majuscules ou tout en minuscules : <code>JEAN-PIERRE</code> → <code>Jean-Pierre</code>, <code>o'brien</code> → <code>O'Brien</code>, les particules restent en minuscules (<code>de la Fontaine</code>, <code>ben Salah</code>). Les mots à casse volontaire comme <code>McDonald</code> ou <code>Le Goff</code> ne sont pas touchés.</li><li><strong>Gère « DUPONT Marie »</strong>, l'habitude française d'écrire le nom de famille en premier et en majuscules : prénom Marie, nom Dupont.</li><li><strong>Retire les civilités</strong> (M., Mme, Mlle, Dr, Me…) et les garde dans <code>title</code> ; supprime les émojis et la ponctuation parasite.</li><li><strong>Signale les noms bidon</strong> : un e-mail ou une URL dans le champ nom, des chiffres, « test », « azerty », « aaaa » → <code>nameStatus</code> = <code>suspicious</code> et <code>greetName</code> vide.</li></ul>
+<h2>Le nœud Code</h2><p>Placez-le après le déclencheur du formulaire ou le nœud de mise en forme, mode <em>Run Once for Each Item</em>. Il garde tous les champs et ajoute <code>firstName</code>, <code>lastName</code>, <code>fullName</code>, <code>title</code>, <code>greetName</code>, <code>nameStatus</code> (<code>ok</code>, <code>missing</code>, <code>suspicious</code>) et <code>nameReason</code> :</p>
+<pre><code>const PARTICLES = [&#x27;de&#x27;, &#x27;du&#x27;, &#x27;des&#x27;, &#x27;la&#x27;, &#x27;le&#x27;, &#x27;van&#x27;, &#x27;von&#x27;, &#x27;der&#x27;, &#x27;den&#x27;, &#x27;da&#x27;, &#x27;di&#x27;, &#x27;dos&#x27;, &#x27;del&#x27;, &#x27;el&#x27;, &#x27;al&#x27;, &#x27;ben&#x27;, &#x27;bin&#x27;, &#x27;ter&#x27;];
+const TITLES = { &#x27;m&#x27;: &#x27;M.&#x27;, &#x27;mr&#x27;: &#x27;Mr&#x27;, &#x27;mme&#x27;: &#x27;Mme&#x27;, &#x27;mrs&#x27;: &#x27;Mrs&#x27;, &#x27;ms&#x27;: &#x27;Ms&#x27;, &#x27;mlle&#x27;: &#x27;Mlle&#x27;, &#x27;dr&#x27;: &#x27;Dr&#x27;, &#x27;me&#x27;: &#x27;Me&#x27;, &#x27;pr&#x27;: &#x27;Pr&#x27;, &#x27;monsieur&#x27;: &#x27;M.&#x27;, &#x27;madame&#x27;: &#x27;Mme&#x27; };
+const FAKE = /^(test|testing|asdf|qwerty|azerty|aaa+|xxx+|n\/?a|none|null|undefined|anonymous|anonyme|nom|name|prenom|prénom|toto|foo|bar)$/i;
+
+const pick = (...keys) =&gt; { for (const k of keys) { const v = $json[k]; if (v != null &amp;&amp; String(v).trim()) return String(v); } return &#x27;&#x27;; };
+let first = pick(&#x27;firstName&#x27;, &#x27;first_name&#x27;, &#x27;prenom&#x27;, &#x27;prénom&#x27;, &#x27;firstname&#x27;);
+let last = pick(&#x27;lastName&#x27;, &#x27;last_name&#x27;, &#x27;nom_famille&#x27;, &#x27;lastname&#x27;, &#x27;surname&#x27;);
+let raw = first || last ? `${first} ${last}` : pick(&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;fullName&#x27;, &#x27;nom&#x27;, &#x27;nom_complet&#x27;);
+
+const out = { ...$json, firstName: &#x27;&#x27;, lastName: &#x27;&#x27;, fullName: &#x27;&#x27;, title: &#x27;&#x27;, greetName: &#x27;&#x27;, nameStatus: &#x27;ok&#x27;, nameReason: &#x27;&#x27; };
+const done = (status, reason) =&gt; { out.nameStatus = status; out.nameReason = reason; return { json: out }; };
+
+raw = raw.normalize(&#x27;NFC&#x27;).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}️]/gu, &#x27; &#x27;)
+  .replace(/[_.,;:!?&quot;()\[\]{}&lt;&gt;*#|\/]+/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim();
+if (!raw) return done(&#x27;missing&#x27;, &#x27;empty&#x27;);
+if (/@|https?|www\s/i.test(raw)) return done(&#x27;suspicious&#x27;, &#x27;email or url&#x27;);
+if (/\d/.test(raw)) return done(&#x27;suspicious&#x27;, &#x27;digits&#x27;);
+
+let words = raw.split(&#x27; &#x27;);
+const t = words[0].toLowerCase().replace(/\.$/, &#x27;&#x27;);
+if (words.length &gt; 1 &amp;&amp; TITLES[t]) { out.title = TITLES[t]; words = words.slice(1); }
+if (words.every(w =&gt; FAKE.test(w)) || /^(.)\1+$/i.test(words.join(&#x27;&#x27;))) return done(&#x27;suspicious&#x27;, &#x27;placeholder&#x27;);
+if (words.join(&#x27;&#x27;).length &lt; 2) return done(&#x27;suspicious&#x27;, &#x27;too short&#x27;);
+
+// French style &quot;DUPONT Jean&quot;: one ALL-CAPS word next to normal words = last name, move it to the end
+const isCaps = w =&gt; w.length &gt; 1 &amp;&amp; w === w.toUpperCase() &amp;&amp; w !== w.toLowerCase();
+const caps = words.filter(isCaps);
+if (caps.length &amp;&amp; caps.length &lt; words.length &amp;&amp; isCaps(words[0])) {
+  words = [...words.filter(w =&gt; !isCaps(w)), ...caps];
+}
+
+const cap = s =&gt; s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+const fixWord = (w, i) =&gt; {
+  if (w !== w.toLowerCase() &amp;&amp; w !== w.toUpperCase()) return w; // mixed case typed on purpose (McDonald, Le Goff)
+  const low = w.toLowerCase();
+  if (i &gt; 0 &amp;&amp; PARTICLES.includes(low)) return low;
+  return low.split(&#x27;-&#x27;).map(part =&gt; {
+    const m = part.match(/^(d|l)[&#x27;’](.+)$/);
+    if (m) return (i &gt; 0 ? m[1] : m[1].toUpperCase()) + &quot;&#x27;&quot; + cap(m[2]);
+    return part.split(/([&#x27;’])/).map(p =&gt; /[&#x27;’]/.test(p) ? &quot;&#x27;&quot; : cap(p)).join(&#x27;&#x27;);
+  }).join(&#x27;-&#x27;);
+};
+words = words.map(fixWord);
+
+out.firstName = words[0];
+out.lastName = words.slice(1).join(&#x27; &#x27;);
+out.fullName = words.join(&#x27; &#x27;);
+out.greetName = out.firstName;
+return { json: out };</code></pre>
+<p>Testé dans Node sur 16 cas : majuscules avec particules, « DUPONT Marie », O'Brien avec apostrophe typographique, McDonald, « mme sophie le goff », d'Artagnan, champs prénom/nom séparés, majuscules accentuées (<code>ÉLOÏSE</code> → <code>Éloïse</code>), un e-mail dans le champ nom, « test test », « aaaa », des chiffres, un formulaire vide, un émoji, « Dr. Amina » et « Le Goff » en casse mixte.</p>
+<h2>L'utiliser dans la réponse</h2><p>Dans le nœud e-mail ou message, prévoyez une valeur de repli pour qu'un nom absent ou bidon n'apparaisse jamais :</p>
+<pre><code>Bonjour {{ $json.greetName || '' }},</code></pre>
+<p>« Bonjour , » ? Évitez la virgule orpheline avec <code>Bonjour{{ $json.greetName ? ' ' + $json.greetName : '' }},</code>. Enregistrez <code>fullName</code> et <code>nameStatus</code> dans votre <a href="google-sheets-crm-prospects-n8n.html">tableau Google Sheets de prospects</a> ; un nom <code>suspicious</code> est un bon signal pour votre <a href="scoring-prospects-n8n-sans-ia.html">score de prospect</a> et complète la <a href="verifier-email-prospect-fautes-frappe-n8n.html">vérification des fautes dans l'e-mail</a>.</p>
+<h2>Conseils</h2><ul><li>Ne refusez jamais un prospect à cause de son nom : la vérification change seulement la salutation et ajoute un indicateur.</li><li>Ne devinez pas le prénom à partir de l'adresse e-mail : une erreur fait pire que « Bonjour, ».</li><li>Tous les noms ne suivent pas l'ordre prénom puis nom. Si votre formulaire a deux champs séparés, le nœud les utilise tels quels (seule la casse est corrigée).</li><li>Ajoutez vos propres entrées aux listes <code>PARTICLES</code> et <code>FAKE</code> selon ce que vous voyez dans votre tableau.</li><li>Combinez avec la <a href="repondre-prospects-dans-leur-langue-n8n.html">réponse dans la langue du prospect</a> pour un premier message qui semble écrit à la main.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
