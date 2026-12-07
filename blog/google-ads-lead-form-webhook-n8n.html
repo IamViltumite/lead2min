@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Google Ads lead form webhook to n8n: save each lead and reply in one minute</title><meta name="description" content="Send Google Ads lead form leads to n8n with the webhook integration, check the google_key, map user_column_data, save to Google Sheets and send an instant reply. Tested Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/google-ads-lead-form-webhook-n8n.html">
+<meta property="og:title" content="Google Ads lead form webhook to n8n: save each lead and reply in one minute"><meta property="og:description" content="Send Google Ads lead form leads to n8n with the webhook integration, check the google_key, map user_column_data, save to Google Sheets and send an instant reply. Tested Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Google Ads lead form webhook to n8n: save each lead and reply in one minute","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Google Ads lead form webhook to n8n: save each lead and reply in one minute</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Google Ads lead forms (lead form assets) collect a name, email or phone without the visitor leaving Google. The leads then sit in the Google Ads interface, where nobody looks at them for hours. A webhook fixes that: Google sends each new lead to your n8n workflow, which saves it and replies within a minute.</p>
+<h2>1. Create the webhook in n8n</h2><ol><li>Add a <strong>Webhook</strong> node, method <code>POST</code>, and copy its <em>Production URL</em>. Activate the workflow.</li><li>Pick a long random key (a password generator works). You will paste it in Google Ads and in the Code node.</li></ol>
+<h2>2. Connect it in Google Ads</h2><p>Open the lead form asset, go to the lead delivery / webhook integration section, paste the n8n URL and your key, then use <em>Send test data</em>. Google's menus change often, so follow Google Ads Help if the labels differ. The test lead arrives with <code>is_test</code> set to true.</p>
+<h2>3. Map the lead with a Code node</h2><p>Google sends the answers as a list called <code>user_column_data</code>, each with a <code>column_id</code> (like <code>FULL_NAME</code>, <code>EMAIL</code>, <code>PHONE_NUMBER</code>) and a <code>string_value</code>. This Code node (<em>Run Once for Each Item</em>) checks the key and turns the list into simple fields:</p>
+<pre><code>// Google Ads lead form webhook -&gt; one clean lead. n8n Code node, &quot;Run Once for Each Item&quot;.
+const KEY = &#x27;change-me-long-random-key&#x27;; // same value as the &quot;Key&quot; field in Google Ads
+const body = $json.body || $json;
+if (String(body.google_key || &#x27;&#x27;) !== KEY) {
+  return { json: { valid: false, reason: &#x27;bad key&#x27; } };
+}
+const cols = {};
+for (const c of body.user_column_data || []) {
+  const id = String(c.column_id || c.column_name || &#x27;&#x27;).toUpperCase().replace(/[^A-Z0-9]+/g, &#x27;_&#x27;);
+  const v = String(c.string_value ?? &#x27;&#x27;).trim();
+  if (id &amp;&amp; v) cols[id] = v;
+}
+const name = cols.FULL_NAME || [cols.FIRST_NAME, cols.LAST_NAME].filter(Boolean).join(&#x27; &#x27;);
+const email = (cols.EMAIL || cols.WORK_EMAIL || &#x27;&#x27;).toLowerCase();
+const phone = cols.PHONE_NUMBER || cols.WORK_PHONE || &#x27;&#x27;;
+const known = [&#x27;FULL_NAME&#x27;, &#x27;FIRST_NAME&#x27;, &#x27;LAST_NAME&#x27;, &#x27;EMAIL&#x27;, &#x27;WORK_EMAIL&#x27;, &#x27;PHONE_NUMBER&#x27;, &#x27;WORK_PHONE&#x27;];
+const extra = Object.entries(cols).filter(([k]) =&gt; !known.includes(k)).map(([k, v]) =&gt; `${k}: ${v}`).join(&#x27;\n&#x27;);
+return { json: {
+  valid: Boolean(email || phone),
+  test: body.is_test === true || body.is_test === &#x27;true&#x27;,
+  leadId: String(body.lead_id || &#x27;&#x27;),
+  name: name || &#x27;there&#x27;,
+  email, phone, extra,
+  source: &#x27;google-ads&#x27;,
+  campaignId: String(body.campaign_id || &#x27;&#x27;),
+  formId: String(body.form_id || &#x27;&#x27;),
+  gclid: String(body.gcl_id || &#x27;&#x27;),
+} };</code></pre>
+<p>What it does:</p><ul><li>Rejects requests whose <code>google_key</code> does not match yours, so a stranger who finds the URL cannot inject fake leads (see also <a href="secure-n8n-form-webhook.html">how to protect a form webhook</a>).</li><li>Builds the name from <code>FULL_NAME</code>, or <code>FIRST_NAME</code> + <code>LAST_NAME</code>; reads work email and work phone as fallbacks.</li><li>Puts every other answer (postal code, custom questions) into <code>extra</code>, one line each.</li><li>Keeps <code>lead_id</code>, campaign, form and <code>gcl_id</code> so you can track which ad produced the lead.</li><li>Marks <code>valid</code> false when there is no email and no phone.</li></ul>
+<p>Tested in Node on 8 cases: full test lead, unwrapped body, wrong and missing key, first + last name with work email, custom question only, phone without email, and an empty payload.</p>
+<h2>4. Save and reply</h2><ol><li><strong>If</strong> node: <code>{{ $json.valid }}</code> is true. Add a second condition on <code>{{ $json.test }}</code> if you do not want test leads in your sheet.</li><li><strong>Google Sheets → Append or Update Row</strong>, matching on <code>leadId</code> (Google can retry a delivery; this avoids duplicates). See the <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead CRM guide</a>.</li><li><strong>Send Email</strong> (or Gmail) to <code>{{ $json.email }}</code>: "Hi {{ $json.name }}, thanks for your request. We will call you today." Keep it short and plain to <a href="n8n-auto-reply-going-to-spam-fix.html">stay out of spam</a>.</li><li>Optional: alert your team on <a href="n8n-telegram-hot-lead-alert.html">Telegram</a> or <a href="slack-new-lead-alert-n8n.html">Slack</a> with the phone number, since Google Ads leads expect a quick call.</li></ol>
+<h2>Tips</h2><ul><li>Leads from Google Ads often have only a phone. <a href="normalize-lead-phone-numbers-n8n.html">Normalize the number</a> before you store it.</li><li>Write <code>google-ads</code> in your source column, next to your other channels (<a href="track-lead-source-utm-google-sheets-n8n.html">lead source tracking</a>), to compare cost per lead later.</li><li>Facebook too? The same pattern works for <a href="facebook-lead-ads-instant-reply-n8n.html">Facebook Lead Ads</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
