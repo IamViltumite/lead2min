@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Post every new lead to Slack with n8n (free incoming webhook)</title><meta name="description" content="Send each form lead to a Slack channel in seconds with n8n: incoming webhook setup, a tested Code node that builds a safe Slack message, and the HTTP Request settings."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/slack-new-lead-alert-n8n.html">
+<meta property="og:title" content="Post every new lead to Slack with n8n (free incoming webhook)"><meta property="og:description" content="Send each form lead to a Slack channel in seconds with n8n: incoming webhook setup, a tested Code node that builds a safe Slack message, and the HTTP Request settings."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Post every new lead to Slack with n8n (free incoming webhook)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Post every new lead to Slack with n8n (free incoming webhook)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>If your team already lives in Slack, that is where a new lead should show up: in a channel everyone sees, with the name, contact details and message, so the first person free can call back. n8n can post every form lead to Slack in a few seconds, using a Slack incoming webhook. No paid Slack plan is needed.</p>
+<h2>How it works</h2><ol><li>Your form sends the lead to an n8n <strong>Webhook</strong> (or any trigger you already use).</li><li>A <strong>Code</strong> node turns the lead into a clean Slack message.</li><li>An <strong>HTTP Request</strong> node posts it to your Slack channel.</li></ol>
+<h2>Step 1: create the Slack webhook</h2><ol><li>Go to <em>api.slack.com/apps</em>, click <em>Create New App → From scratch</em>, name it (for example "Leads") and pick your workspace.</li><li>Open <em>Incoming Webhooks</em>, switch it on, then click <em>Add New Webhook to Workspace</em> and choose the channel, for example <code>#leads</code>.</li><li>Copy the webhook URL (it starts with <code>https://hooks.slack.com/services/</code>). Treat it like a password: anyone with it can post in that channel.</li></ol>
+<h2>Step 2: build the message</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) after your trigger and paste:</p>
+<pre><code>// Builds a Slack incoming-webhook message for one lead.
+const esc = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/&amp;/g, &#x27;&amp;amp;&#x27;).replace(/&lt;/g, &#x27;&amp;lt;&#x27;).replace(/&gt;/g, &#x27;&amp;gt;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; String(j[k]).trim() !== &#x27;&#x27;) return String(j[k]).trim();
+  }
+  return &#x27;&#x27;;
+}
+
+function slackMessage(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(esc(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;])), 500);
+  const score = Number(j.score);
+  const hot = Number.isFinite(score) &amp;&amp; score &gt;= 70;
+  const title = (hot ? &#x27;:fire: Hot lead: &#x27; : &#x27;:incoming_envelope: New lead: &#x27;) + esc(name);
+  const fields = [];
+  if (email &amp;&amp; /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Email*\n&lt;mailto:&#x27; + email + &#x27;|&#x27; + esc(email) + &#x27;&gt;&#x27; });
+  if (phone) fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Phone*\n&#x27; + esc(phone) });
+  fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Source*\n&#x27; + esc(source) });
+  if (Number.isFinite(score)) fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Score*\n&#x27; + score });
+  const blocks = [
+    { type: &#x27;header&#x27;, text: { type: &#x27;plain_text&#x27;, text: cut(title.replace(/&amp;amp;/g, &#x27;&amp;&#x27;).replace(/&amp;lt;/g, &#x27;&lt;&#x27;).replace(/&amp;gt;/g, &#x27;&gt;&#x27;), 150), emoji: true } },
+    { type: &#x27;section&#x27;, fields },
+  ];
+  if (message) blocks.push({ type: &#x27;section&#x27;, text: { type: &#x27;mrkdwn&#x27;, text: &#x27;&gt;&#x27; + message.replace(/\n/g, &#x27;\n&gt;&#x27;) } });
+  return { text: title + (email ? &#x27; (&#x27; + esc(email) + &#x27;)&#x27; : &#x27;&#x27;), blocks };
+}
+
+return { json: slackMessage($json) };</code></pre>
+<p>It reads common field names in English and French (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>). If a <code>score</code> of 70 or more is present the title says "Hot lead" with a fire emoji. It escapes <code>&amp;</code>, <code>&lt;</code> and <code>&gt;</code> as Slack requires, so a message containing HTML cannot break the layout, makes the email a clickable <code>mailto:</code> link only if it looks valid, and cuts long messages at 500 characters. The <code>text</code> field is the short version Slack shows in notifications. Tested in Node on six cases, including missing fields, a French name split in two fields, an invalid email and a 900-character message.</p>
+<p>Want a score? Add the <a href="lead-scoring-n8n-without-ai.html">rule-based lead scoring</a> node before this one.</p>
+<h2>Step 3: post to Slack</h2><p>Add an <strong>HTTP Request</strong> node: method <code>POST</code>, URL = your webhook URL, <em>Send Body</em> on, body type <em>JSON</em>, <em>Specify Body: Using JSON</em>, and as the value:</p>
+<pre><code>{{ JSON.stringify($json) }}</code></pre>
+<p>Run a test. Slack answers <code>ok</code> and the lead appears in the channel. Prefer to keep the URL out of the workflow? Store it in an n8n credential or environment variable instead of typing it in the node.</p>
+<p>You can also use n8n's built-in <strong>Slack</strong> node with a Slack OAuth credential. The webhook route is simpler for one channel and needs no extra permissions.</p>
+<h2>Good to know</h2><ul><li>Send the alert <em>after</em> the instant reply to the lead, so a Slack problem never delays the customer. See the <a href="contact-form-auto-reply-n8n.html">contact-form auto-reply guide</a>.</li><li>Filter spam first, or your channel fills with bots: <a href="block-contact-form-spam-n8n.html">block contact-form spam</a>.</li><li>Only put in Slack what your team needs. Leave out sensitive details such as health information.</li><li>Prefer phone notifications? The same message works with a <a href="n8n-telegram-hot-lead-alert.html">Telegram alert</a> or a <a href="discord-new-lead-alert-n8n.html">Discord alert</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

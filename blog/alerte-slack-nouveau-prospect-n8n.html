@@ -1,0 +1,62 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recevoir chaque nouveau prospect dans Slack avec n8n (webhook gratuit)</title><meta name="description" content="Publiez chaque prospect du formulaire dans un canal Slack en quelques secondes avec n8n : webhook entrant, nœud Code testé qui construit un message Slack sûr, réglages du nœud HTTP Request."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/alerte-slack-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Recevoir chaque nouveau prospect dans Slack avec n8n (webhook gratuit)"><meta property="og:description" content="Publiez chaque prospect du formulaire dans un canal Slack en quelques secondes avec n8n : webhook entrant, nœud Code testé qui construit un message Slack sûr, réglages du nœud HTTP Request."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Recevoir chaque nouveau prospect dans Slack avec n8n (webhook gratuit)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Recevoir chaque nouveau prospect dans Slack avec n8n (webhook gratuit)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si votre équipe vit déjà dans Slack, c'est là qu'un nouveau prospect doit apparaître : dans un canal visible par tous, avec le nom, les coordonnées et le message, pour que la première personne disponible rappelle. n8n peut publier chaque prospect du formulaire dans Slack en quelques secondes, grâce à un webhook entrant Slack. Aucun abonnement Slack payant n'est nécessaire.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un nœud <strong>Webhook</strong> n8n (ou au déclencheur que vous utilisez déjà).</li><li>Un nœud <strong>Code</strong> transforme le prospect en message Slack propre.</li><li>Un nœud <strong>HTTP Request</strong> le publie dans votre canal Slack.</li></ol>
+<h2>Étape 1 : créer le webhook Slack</h2><ol><li>Allez sur <em>api.slack.com/apps</em>, cliquez sur <em>Create New App → From scratch</em>, nommez-la (par exemple « Prospects ») et choisissez votre espace de travail.</li><li>Ouvrez <em>Incoming Webhooks</em>, activez-le, puis cliquez sur <em>Add New Webhook to Workspace</em> et choisissez le canal, par exemple <code>#prospects</code>.</li><li>Copiez l'URL du webhook (elle commence par <code>https://hooks.slack.com/services/</code>). Traitez-la comme un mot de passe : quiconque la possède peut publier dans ce canal.</li></ol>
+<h2>Étape 2 : construire le message</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// Builds a Slack incoming-webhook message for one lead.
+const esc = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/&amp;/g, &#x27;&amp;amp;&#x27;).replace(/&lt;/g, &#x27;&amp;lt;&#x27;).replace(/&gt;/g, &#x27;&amp;gt;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; String(j[k]).trim() !== &#x27;&#x27;) return String(j[k]).trim();
+  }
+  return &#x27;&#x27;;
+}
+
+function slackMessage(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(esc(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;])), 500);
+  const score = Number(j.score);
+  const hot = Number.isFinite(score) &amp;&amp; score &gt;= 70;
+  const title = (hot ? &#x27;:fire: Hot lead: &#x27; : &#x27;:incoming_envelope: New lead: &#x27;) + esc(name);
+  const fields = [];
+  if (email &amp;&amp; /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Email*\n&lt;mailto:&#x27; + email + &#x27;|&#x27; + esc(email) + &#x27;&gt;&#x27; });
+  if (phone) fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Phone*\n&#x27; + esc(phone) });
+  fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Source*\n&#x27; + esc(source) });
+  if (Number.isFinite(score)) fields.push({ type: &#x27;mrkdwn&#x27;, text: &#x27;*Score*\n&#x27; + score });
+  const blocks = [
+    { type: &#x27;header&#x27;, text: { type: &#x27;plain_text&#x27;, text: cut(title.replace(/&amp;amp;/g, &#x27;&amp;&#x27;).replace(/&amp;lt;/g, &#x27;&lt;&#x27;).replace(/&amp;gt;/g, &#x27;&gt;&#x27;), 150), emoji: true } },
+    { type: &#x27;section&#x27;, fields },
+  ];
+  if (message) blocks.push({ type: &#x27;section&#x27;, text: { type: &#x27;mrkdwn&#x27;, text: &#x27;&gt;&#x27; + message.replace(/\n/g, &#x27;\n&gt;&#x27;) } });
+  return { text: title + (email ? &#x27; (&#x27; + esc(email) + &#x27;)&#x27; : &#x27;&#x27;), blocks };
+}
+
+return { json: slackMessage($json) };</code></pre>
+<p>Le code lit les noms de champs courants en anglais et en français (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>). Si un <code>score</code> de 70 ou plus est présent, le titre indique « Hot lead » avec un emoji flamme (modifiez les libellés dans le code si vous les voulez en français). Il échappe <code>&amp;</code>, <code>&lt;</code> et <code>&gt;</code> comme Slack l'exige, pour qu'un message contenant du HTML ne casse pas l'affichage, ne rend l'e-mail cliquable (<code>mailto:</code>) que s'il paraît valide, et coupe les messages longs à 500 caractères. Le champ <code>text</code> est la version courte affichée dans les notifications. Testé sous Node sur six cas, dont des champs manquants, un nom français en deux champs, un e-mail invalide et un message de 900 caractères.</p>
+<p>Besoin d'un score ? Ajoutez avant ce nœud le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects à base de règles</a>.</p>
+<h2>Étape 3 : publier dans Slack</h2><p>Ajoutez un nœud <strong>HTTP Request</strong> : méthode <code>POST</code>, URL = votre webhook, <em>Send Body</em> activé, type <em>JSON</em>, <em>Specify Body : Using JSON</em>, avec comme valeur :</p>
+<pre><code>{{ JSON.stringify($json) }}</code></pre>
+<p>Lancez un test. Slack répond <code>ok</code> et le prospect apparaît dans le canal. Pour ne pas laisser l'URL en clair dans le workflow, stockez-la dans un identifiant n8n ou une variable d'environnement.</p>
+<p>Vous pouvez aussi utiliser le nœud <strong>Slack</strong> intégré à n8n avec un identifiant OAuth Slack. Le webhook est plus simple pour un seul canal et ne demande aucune permission supplémentaire.</p>
+<h2>Bon à savoir</h2><ul><li>Envoyez l'alerte <em>après</em> la réponse instantanée au prospect, pour qu'un souci Slack ne retarde jamais le client. Voir la <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique au formulaire</a>.</li><li>Filtrez d'abord le spam, sinon le canal se remplit de robots : <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire</a>.</li><li>Ne mettez dans Slack que ce dont l'équipe a besoin. Laissez de côté les données sensibles, comme les informations de santé (RGPD).</li><li>Vous préférez une notification sur téléphone ? Le même principe marche avec une <a href="alerte-telegram-prospect-chaud-n8n.html">alerte Telegram</a> ou une <a href="alerte-discord-nouveau-prospect-n8n.html">alerte Discord</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
