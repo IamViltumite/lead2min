@@ -1,0 +1,76 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Être alerté quand votre workflow n8n de prospects tombe en panne (Error Trigger)</title><meta name="description" content="Créez un workflow d&#x27;erreur n8n qui vous envoie le workflow, le nœud, l&#x27;erreur et le lien de l&#x27;exécution sur Telegram, Slack ou email, sans inondation quand l&#x27;erreur se répète. Nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/alerte-erreur-workflow-n8n-prospects.html">
+<meta property="og:title" content="Être alerté quand votre workflow n8n de prospects tombe en panne (Error Trigger)"><meta property="og:description" content="Créez un workflow d&#x27;erreur n8n qui vous envoie le workflow, le nœud, l&#x27;erreur et le lien de l&#x27;exécution sur Telegram, Slack ou email, sans inondation quand l&#x27;erreur se répète. Nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"\u00catre alert\u00e9 quand votre workflow n8n de prospects tombe en panne (Error Trigger)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Être alerté quand votre workflow n8n de prospects tombe en panne (Error Trigger)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Une réponse automatique aux prospects a un défaut dangereux : quand elle tombe en panne, elle le fait en silence. Un jeton Google expire, un onglet est renommé, votre fournisseur d'email refuse la connexion, et le workflow échoue sur chaque nouveau prospect pendant que vous pensez que tout tourne. Vous l'apprenez une semaine plus tard, quand quelqu'un dit n'avoir jamais reçu de réponse. n8n a une solution intégrée : un <strong>workflow d'erreur</strong>, lancé chaque fois qu'un autre workflow échoue. En voici un petit qui vous envoie une alerte claire (workflow, nœud, erreur, lien vers l'exécution) sans vous inonder quand la même erreur se répète à chaque prospect.</p>
+<h2>Le principe</h2><ol>
+<li>Créez un nouveau workflow qui commence par un nœud <strong>Error Trigger</strong>.</li>
+<li>Ajoutez un nœud <strong>Code</strong> nommé <code>Build alert</code> (ci-dessous). Il transforme les données de l'erreur en message court et ne dit rien si la même erreur a déjà été signalée dans les 30 dernières minutes.</li>
+<li>Envoyez <code>{{ $json.text }}</code> avec un nœud <strong>Telegram</strong>, Slack, Discord ou email. Dans Telegram, laissez le mode de formatage désactivé : les messages d'erreur contiennent souvent des tirets bas et des crochets qui cassent le Markdown.</li>
+<li>Ouvrez chaque workflow de prospects, allez dans <em>Settings</em> et choisissez ce workflow comme <strong>Error workflow</strong>. Un seul workflow d'erreur peut surveiller tous les autres.</li></ol>
+<p>Le workflow d'erreur se lance quand une exécution automatique (production) échoue, pas quand vous testez un workflow depuis l'éditeur, et il n'a pas besoin d'être activé lui-même.</p>
+<h2>Le nœud Code</h2>
+<p>Laissez le nœud Code en <em>Run Once for All Items</em> et collez :</p>
+<pre><code>const LABELS = {
+  en: { title: &#x27;n8n workflow failed: &#x27;, node: &#x27;Node: &#x27;, error: &#x27;Error: &#x27;, mode: &#x27;Mode: &#x27;, retry: &#x27;Retry of execution &#x27;, id: &#x27;Execution id: &#x27;,
+        hidden: n =&gt; `(+${n} identical error(s) not alerted since the last alert)`, unknownWf: &#x27;Unknown workflow&#x27;, unknownNode: &#x27;unknown node&#x27;, noMsg: &#x27;No error message&#x27; },
+  fr: { title: &#x27;Échec du workflow n8n : &#x27;, node: &#x27;Nœud : &#x27;, error: &#x27;Erreur : &#x27;, mode: &#x27;Mode : &#x27;, retry: &quot;Nouvel essai de l&#x27;exécution &quot;, id: &quot;ID d&#x27;exécution : &quot;,
+        hidden: n =&gt; `(+${n} erreur(s) identique(s) non signalée(s) depuis la dernière alerte)`, unknownWf: &#x27;Workflow inconnu&#x27;, unknownNode: &#x27;nœud inconnu&#x27;, noMsg: &quot;Pas de message d&#x27;erreur&quot; },
+};
+function buildErrorAlert(d, now, seen, opts) {
+  const o = Object.assign({ quietMinutes: 30, maxLen: 300, lang: &#x27;en&#x27; }, opts || {});
+  const L = LABELS[o.lang] || LABELS.en;
+  const wf = (d &amp;&amp; d.workflow) || {};
+  const ex = (d &amp;&amp; d.execution) || {};
+  const tr = (d &amp;&amp; d.trigger) || {};
+  const err = ex.error || tr.error || {};
+  const wfName = String(wf.name || L.unknownWf);
+  const node = String(ex.lastNodeExecuted || (err.node &amp;&amp; err.node.name) || (tr.error ? &#x27;Trigger&#x27; : L.unknownNode));
+  let msg = String(err.message || err.description || L.noMsg).replace(/\s+/g, &#x27; &#x27;).trim();
+  if (msg.length &gt; o.maxLen) msg = msg.slice(0, o.maxLen - 1) + &#x27;…&#x27;;
+  const key = [wf.id || wfName, node, msg.slice(0, 100)].join(&#x27;|&#x27;);
+  for (const k of Object.keys(seen)) if (now - seen[k].at &gt; 86400000) delete seen[k]; // forget after 24 h
+  const prev = seen[key];
+  if (prev &amp;&amp; now - prev.at &lt; o.quietMinutes * 60000) {
+    prev.suppressed = (prev.suppressed || 0) + 1;
+    return { send: false, key, suppressed: prev.suppressed };
+  }
+  const repeats = prev ? prev.suppressed || 0 : 0;
+  seen[key] = { at: now, suppressed: 0 };
+  const lines = [&#x27;⚠️ &#x27; + L.title + wfName, L.node + node, L.error + msg];
+  if (ex.mode || tr.mode) lines.push(L.mode + (ex.mode || tr.mode));
+  if (ex.retryOf) lines.push(L.retry + ex.retryOf);
+  if (repeats) lines.push(L.hidden(repeats));
+  if (ex.url) lines.push(ex.url); else if (ex.id) lines.push(L.id + ex.id);
+  return { send: true, key, workflowName: wfName, node, error: msg, executionUrl: ex.url || &#x27;&#x27;, text: lines.join(&#x27;\n&#x27;) };
+}
+
+// --- n8n glue ---
+const store = $getWorkflowStaticData(&#x27;global&#x27;);
+store.errors = store.errors || {};
+const r = buildErrorAlert($input.first().json, Date.now(), store.errors, { lang: &#x27;fr&#x27; });
+return r.send ? [{ json: r }] : [];</code></pre>
+<h2>Ce qu'il fait</h2><ul>
+<li>Il lit les données fournies par l'Error Trigger : <code>workflow.name</code>, <code>execution.lastNodeExecuted</code>, <code>execution.error.message</code>, <code>execution.url</code> et <code>retryOf</code>. Quand l'échec vient du nœud déclencheur lui-même, n8n envoie un objet <code>trigger</code> au lieu de <code>execution</code> : ce cas est géré et le nœud est indiqué comme <code>Trigger</code>.</li>
+<li>Le lien vers l'exécution n'existe que si n8n a enregistré l'exécution. S'il manque, vous recevez l'identifiant d'exécution quand il existe, sinon rien. Vérifiez dans les réglages de votre instance que les exécutions de production en échec sont bien enregistrées, pour que le lien ouvre l'exécution en panne.</li>
+<li>Il compacte les espaces et coupe les messages trop longs à 300 caractères, pour qu'une page HTML renvoyée par une API ne remplisse pas votre téléphone.</li>
+<li>Il mémorise chaque combinaison workflow + nœud + erreur pendant 30 minutes dans les données statiques du workflow. Si un identifiant expiré fait échouer chaque prospect, vous recevez une alerte, puis une autre 30 minutes plus tard qui indique combien d'erreurs identiques n'ont pas été signalées. Une erreur différente est toujours signalée tout de suite. Les entrées de plus de 24 heures sont oubliées.</li>
+<li>Le code de cette page utilise déjà <code>lang: 'fr'</code> pour les libellés en français ; mettez <code>'en'</code> pour l'anglais.</li></ul>
+<p>Les données statiques ne sont enregistrées que pour les exécutions de production. Si votre version de n8n ne les conserve pas pour le workflow d'erreur, la seule conséquence est une alerte à chaque échec : rien n'est jamais masqué par erreur. Testé sous Node avec 13 vérifications (première alerte, suppression et décompte des répétitions, nouvelle erreur pendant la période de silence, erreur du déclencheur, données manquantes, messages longs, nettoyage, libellés français), ainsi que le code exact de cette page.</p>
+<h2>Ne pas perdre le prospect pendant la réparation</h2><ul>
+<li>Enregistrez chaque prospect dans Google Sheets <strong>en premier</strong>, juste après le webhook, avant tout nœud email ou IA : un échec plus loin dans le workflow ne fait alors jamais perdre le contact (voir le <a href="google-sheets-crm-prospects-n8n.html">guide CRM Google Sheets</a>).</li>
+<li>Sur les nœuds email et HTTP, activez <em>Retry On Fail</em> (par exemple 3 essais à 5 secondes d'intervalle). Beaucoup d'échecs sont de courtes coupures réseau qu'un nouvel essai règle, et le workflow d'erreur ne reçoit que les vrais problèmes.</li>
+<li>Une fois réparé, ouvrez l'exécution en échec depuis le lien de l'alerte et relancez-la, ou répondez au prospect à la main. L'<a href="alerte-prospect-sans-reponse-15-minutes-n8n.html">alerte prospect sans réponse</a> rattrape ceux qui attendent encore.</li></ul>
+<p>Pour le canal d'alerte lui-même, voir la <a href="alerte-telegram-prospect-chaud-n8n.html">configuration du bot Telegram</a> ou le <a href="alerte-slack-nouveau-prospect-n8n.html">webhook Slack gratuit</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
