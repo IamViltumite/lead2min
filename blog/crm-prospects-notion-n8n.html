@@ -1,0 +1,76 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notion comme CRM de prospects gratuit avec n8n (formulaire → base Notion)</title><meta name="description" content="Envoyez chaque prospect de formulaire dans une base Notion avec n8n : un nœud Code testé construit le corps de l&#x27;API Notion (email/téléphone vérifiés, sélection sans virgule, limite 2000 caractères), un HTTP Request crée la page."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/crm-prospects-notion-n8n.html">
+<meta property="og:title" content="Notion comme CRM de prospects gratuit avec n8n (formulaire → base Notion)"><meta property="og:description" content="Envoyez chaque prospect de formulaire dans une base Notion avec n8n : un nœud Code testé construit le corps de l&#x27;API Notion (email/téléphone vérifiés, sélection sans virgule, limite 2000 caractères), un HTTP Request crée la page."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Notion comme CRM de prospects gratuit avec n8n (formulaire \u2192 base Notion)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Notion comme CRM de prospects gratuit avec n8n (formulaire → base Notion)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Beaucoup de petites entreprises gèrent déjà leur journée dans Notion : une base Notion devient alors un CRM gratuit tout trouvé pour les prospects, une ligne par contact, une colonne Statut à faire glisser dans une vue tableau, des notes sur la page elle-même. Le plus délicat est d'y faire entrer les formulaires de façon fiable. Le nœud Notion de n8n fonctionne, mais associer chaque propriété à la main est pénible et casse dès qu'un champ est vide. Ce guide utilise un nœud Code qui construit exactement le JSON attendu par l'API Notion, puis un nœud HTTP Request qui crée la page.</p>
+<h2>1. Préparer la base Notion</h2>
+<p>Créez une base avec ces propriétés (les noms se changent dans le code, les types comptent) :</p><ul>
+<li><code>Name</code> : Titre</li><li><code>Email</code> : E-mail</li><li><code>Phone</code> : Téléphone</li>
+<li><code>Source</code> : Sélection</li><li><code>Status</code> : Sélection (le type Sélection, pas le type spécial Statut de Notion)</li>
+<li><code>Message</code> : Texte</li><li><code>Received</code> : Date</li></ul>
+<p>Créez ensuite une intégration interne sur notion.so/my-integrations (gratuit), copiez son secret dans un identifiant n8n <strong>Notion API</strong>, puis sur la page de la base ouvrez <em>••• → Connexions</em> et ajoutez l'intégration. Sans cette dernière étape, l'API répond 404 même avec un jeton valide. L'identifiant de la base est la partie de 32 caractères de l'URL, avant <code>?v=</code>.</p>
+<h2>2. Le nœud Code</h2>
+<p>Placez-le juste après votre Webhook ou déclencheur de formulaire, laissez-le en <em>Run Once for All Items</em>, collez l'identifiant de votre base et ce code :</p>
+<pre><code>// Build a Notion &quot;create page&quot; body from a form lead. Property names = columns of your Notion database.
+const NOTION_PROPS = { title: &#x27;Name&#x27;, email: &#x27;Email&#x27;, phone: &#x27;Phone&#x27;, source: &#x27;Source&#x27;, status: &#x27;Status&#x27;, message: &#x27;Message&#x27;, received: &#x27;Received&#x27; };
+function pick(o, keys) { for (const k of keys) { const v = o[k]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; }
+function richText(s) { // Notion: max 2000 chars per text object, max 100 objects
+  const out = []; for (let i = 0; i &lt; s.length &amp;&amp; out.length &lt; 100; i += 2000) out.push({ type: &#x27;text&#x27;, text: { content: s.slice(i, i + 2000) } });
+  return out;
+}
+function buildNotionPage(lead, databaseId, now, opts) {
+  const P = Object.assign({}, NOTION_PROPS, (opts &amp;&amp; opts.props) || {});
+  const name = pick(lead, [&#x27;name&#x27;, &#x27;fullName&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) || [pick(lead, [&#x27;firstName&#x27;, &#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(lead, [&#x27;lastName&#x27;, &#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;);
+  let email = pick(lead, [&#x27;email&#x27;, &#x27;Email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) email = &#x27;&#x27;;
+  let phone = pick(lead, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;mobile&#x27;]).replace(/[^\d+()\s.-]/g, &#x27;&#x27;).trim();
+  const source = pick(lead, [&#x27;source&#x27;, &#x27;utm_source&#x27;, &#x27;form&#x27;]).replace(/,/g, &#x27; &#x27;).slice(0, 100) || &#x27;Website&#x27;;
+  const message = pick(lead, [&#x27;message&#x27;, &#x27;comments&#x27;, &#x27;details&#x27;, &#x27;msg&#x27;]).replace(/\r\n/g, &#x27;\n&#x27;);
+  const props = {};
+  props[P.title] = { title: [{ type: &#x27;text&#x27;, text: { content: (name || email || phone || &#x27;New lead&#x27;).slice(0, 2000) } }] };
+  props[P.email] = { email: email || null };
+  props[P.phone] = { phone_number: phone || null };
+  props[P.source] = { select: { name: source } };
+  props[P.status] = { select: { name: (opts &amp;&amp; opts.status) || &#x27;New&#x27; } };
+  props[P.message] = { rich_text: richText(message) };
+  props[P.received] = { date: { start: new Date(now).toISOString() } };
+  return { body: { parent: { database_id: String(databaseId).replace(/-/g, &#x27;&#x27;) }, properties: props }, email, phone, name };
+}
+// Body for POST /v1/databases/{id}/query: find an existing page with the same email.
+function findByEmailQuery(email, opts) {
+  const P = Object.assign({}, NOTION_PROPS, (opts &amp;&amp; opts.props) || {});
+  return { filter: { property: P.email, email: { equals: email } }, page_size: 1 };
+}
+
+// --- n8n glue ---
+const DATABASE_ID = &#x27;paste-your-database-id&#x27;;
+return $input.all().map(i =&gt; ({ json: buildNotionPage(i.json.body || i.json, DATABASE_ID, Date.now()) }));</code></pre>
+<h2>3. Le nœud HTTP Request</h2>
+<pre><code>Method: POST
+URL: https://api.notion.com/v1/pages
+Authentication: Predefined Credential Type → Notion API
+Header: Notion-Version = 2022-06-28
+Body (JSON): {{ JSON.stringify($json.body) }}</code></pre>
+<p>C'est tout le workflow : Webhook → Code → HTTP Request, puis votre réponse automatique habituelle.</p>
+<h2>Ce que gère le code</h2><ul>
+<li>Il lit les noms de champs courants (<code>name</code>, <code>nom</code>, <code>prenom</code>, <code>first_name</code> + <code>last_name</code>, <code>email</code>, <code>tel</code>, <code>utm_source</code>…) et prend l'email ou le téléphone comme titre s'il n'y a pas de nom.</li>
+<li>Un email invalide est envoyé à <code>null</code> : l'API Notion refuse un email mal formé et le prospect serait perdu. Pareil pour un téléphone vide.</li>
+<li>Il retire les virgules de la Source, car les options de sélection Notion ne peuvent pas en contenir. Une nouvelle source devient automatiquement une nouvelle option.</li>
+<li>Il découpe les longs messages en blocs de 2000 caractères, la limite Notion par objet texte, pour qu'une longue demande ne fasse jamais échouer la requête.</li>
+<li>Il ajoute la date de réception au format ISO et met le Statut à <code>New</code> (passez <code>{ status: 'À rappeler' }</code> en 4e argument pour le changer, ou <code>{ props: { title: 'Prospect' } }</code> pour renommer les colonnes).</li></ul>
+<p>Testé sous Node avec 15 vérifications (variantes de champs, email invalide, nettoyage du téléphone, virgules, message de 4500 caractères, prospect vide, propriétés renommées), ainsi que le code exact de cette page.</p>
+<h2>Éviter les doublons</h2>
+<p>Pour mettre à jour au lieu de créer une deuxième ligne quand la même personne réécrit, ajoutez avant la création un HTTP Request <code>POST https://api.notion.com/v1/databases/DATABASE_ID/query</code> avec le corps <code>{{ JSON.stringify(findByEmailQuery($json.email)) }}</code> (copiez la fonction dans ce nœud Code), puis un IF sur <code>results.length</code>. Notion accepte environ 3 requêtes par seconde par intégration, largement assez pour des formulaires ; pour un gros import, ajoutez un nœud Wait.</p>
+<p>Vous préférez un tableur ? Le <a href="google-sheets-crm-prospects-n8n.html">CRM Google Sheets</a> fait la même chose avec dédoublonnage intégré. Pour être prévenu à chaque nouvelle ligne, ajoutez une alerte <a href="alerte-slack-nouveau-prospect-n8n.html">Slack</a> ou <a href="alerte-telegram-prospect-chaud-n8n.html">Telegram</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
