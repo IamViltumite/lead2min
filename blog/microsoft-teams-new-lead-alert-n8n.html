@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Post every new lead to Microsoft Teams with n8n (Workflows webhook)</title><meta name="description" content="Send each form lead to a Microsoft Teams channel with n8n using the Workflows webhook that replaces retired Incoming Webhooks: setup, a tested Adaptive Card Code node, HTTP Request settings."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/microsoft-teams-new-lead-alert-n8n.html">
+<meta property="og:title" content="Post every new lead to Microsoft Teams with n8n (Workflows webhook)"><meta property="og:description" content="Send each form lead to a Microsoft Teams channel with n8n using the Workflows webhook that replaces retired Incoming Webhooks: setup, a tested Adaptive Card Code node, HTTP Request settings."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Post every new lead to Microsoft Teams with n8n (Workflows webhook)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Post every new lead to Microsoft Teams with n8n (Workflows webhook)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>If your team works in Microsoft Teams, a new lead should land in a channel everyone watches, with name, contact details and message, so the first person free calls back. n8n can post each form lead to a Teams channel in seconds through a Teams <strong>Workflows</strong> webhook, with no extra app registration.</p>
+<h2>Important: the old "Incoming Webhook" connector is being retired</h2><p>Microsoft is retiring Office 365 Connectors in Teams, including the classic Incoming Webhook. The replacement is the <strong>Workflows</strong> app (built on Power Automate), which gives you a webhook URL that posts to a channel. This guide uses Workflows, and sends an <strong>Adaptive Card</strong>, the format Microsoft recommends for it. Check Microsoft's developer blog for the current retirement dates in your tenant.</p>
+<h2>How it works</h2><ol><li>Your form sends the lead to an n8n <strong>Webhook</strong> (or the trigger you already use).</li><li>A <strong>Code</strong> node turns the lead into an Adaptive Card message.</li><li>An <strong>HTTP Request</strong> node posts it to the Teams Workflows URL.</li></ol>
+<h2>Step 1: create the Teams webhook</h2><ol><li>In Teams, open the channel (for example <em>Leads</em>), click <em>⋯ → Workflows</em>.</li><li>Pick the template <em>Post to a channel when a webhook request is received</em>, name it, confirm the team and channel, and save.</li><li>Copy the URL Teams shows. Treat it like a password: anyone with it can post in that channel.</li></ol><p>You need a work or school Microsoft 365 account with Teams, and your admin must allow the Workflows app. Messages appear under the Workflows bot name; custom icons are not supported for Adaptive Cards.</p>
+<h2>Step 2: build the card</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) after your trigger and paste:</p>
+<pre><code>// Builds a Microsoft Teams (Workflows webhook) Adaptive Card message for one lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function teamsMessage(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const validEmail = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email);
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 500);
+  const score = Number(j.score);
+  const hot = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(score) &amp;&amp; score &gt;= 70;
+  const title = (hot ? &#x27;🔥 Hot lead: &#x27; : &#x27;New lead: &#x27;) + cut(name, 80);
+
+  const facts = [];
+  if (email) facts.push({ title: &#x27;Email&#x27;, value: email });
+  if (phone) facts.push({ title: &#x27;Phone&#x27;, value: phone });
+  facts.push({ title: &#x27;Source&#x27;, value: source });
+  if (hot || Number.isFinite(score) &amp;&amp; j.score != null &amp;&amp; j.score !== &#x27;&#x27;) facts.push({ title: &#x27;Score&#x27;, value: String(score) });
+
+  const body = [
+    { type: &#x27;TextBlock&#x27;, text: title, weight: &#x27;Bolder&#x27;, size: &#x27;Medium&#x27;, wrap: true, color: hot ? &#x27;Attention&#x27; : &#x27;Default&#x27; },
+    { type: &#x27;FactSet&#x27;, facts },
+  ];
+  if (message) body.push({ type: &#x27;TextBlock&#x27;, text: message, wrap: true, isSubtle: true });
+
+  const card = {
+    $schema: &#x27;http://adaptivecards.io/schemas/adaptive-card.json&#x27;,
+    type: &#x27;AdaptiveCard&#x27;,
+    version: &#x27;1.4&#x27;,
+    body,
+  };
+  if (validEmail) card.actions = [{ type: &#x27;Action.OpenUrl&#x27;, title: &#x27;Reply by email&#x27;, url: &#x27;mailto:&#x27; + email }];
+
+  return {
+    type: &#x27;message&#x27;,
+    attachments: [{ contentType: &#x27;application/vnd.microsoft.card.adaptive&#x27;, contentUrl: null, content: card }],
+  };
+}
+
+return { json: teamsMessage($json) };</code></pre>
+<p>It reads common field names in English and French (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>). Contact details go in a FactSet, the title turns red with a fire emoji when <code>score</code> is 70 or more, a "Reply by email" button is added only when the email looks valid, control characters are stripped and long messages are cut at 500 characters. Tested in Node on five cases (full lead, French split name with invalid email and a 900-character message, empty lead, non-numeric score, empty score). Not yet tested against a live Teams tenant.</p>
+<p>Want a score? Add the <a href="lead-scoring-n8n-without-ai.html">rule-based lead scoring</a> node first.</p>
+<h2>Step 3: post to Teams</h2><p>Add an <strong>HTTP Request</strong> node: method <code>POST</code>, URL = your Workflows URL, <em>Send Body</em> on, body type <em>JSON</em>, <em>Specify Body: Using JSON</em>, value:</p>
+<pre><code>{{ JSON.stringify($json) }}</code></pre>
+<p>Run a test: the card should appear in the channel within a few seconds. If the workflow run fails, open its run history in Teams (Workflows app) to see why. Store the URL in an n8n credential or environment variable rather than in plain text.</p>
+<h2>Good to know</h2><ul><li>Send the alert <em>after</em> the instant reply to the lead, so a Teams problem never delays the customer. Using Microsoft 365 mail? See the <a href="outlook-microsoft-365-lead-auto-reply-n8n.html">Outlook auto-reply guide</a>.</li><li>Filter spam first: <a href="block-contact-form-spam-n8n.html">block contact-form spam</a>.</li><li>Only post what the team needs; leave out sensitive data such as health details.</li><li>Team on Slack instead? Same idea: <a href="slack-new-lead-alert-n8n.html">Slack new-lead alert</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

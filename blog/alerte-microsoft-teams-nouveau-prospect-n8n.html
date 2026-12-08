@@ -1,0 +1,77 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recevoir chaque nouveau prospect dans Microsoft Teams avec n8n (webhook Workflows)</title><meta name="description" content="Publiez chaque prospect du formulaire dans un canal Microsoft Teams avec n8n via le webhook Workflows qui remplace les Incoming Webhooks retirés : configuration, nœud Code Adaptive Card testé, réglages HTTP Request."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/alerte-microsoft-teams-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Recevoir chaque nouveau prospect dans Microsoft Teams avec n8n (webhook Workflows)"><meta property="og:description" content="Publiez chaque prospect du formulaire dans un canal Microsoft Teams avec n8n via le webhook Workflows qui remplace les Incoming Webhooks retirés : configuration, nœud Code Adaptive Card testé, réglages HTTP Request."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Recevoir chaque nouveau prospect dans Microsoft Teams avec n8n (webhook Workflows)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Recevoir chaque nouveau prospect dans Microsoft Teams avec n8n (webhook Workflows)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si votre équipe travaille dans Microsoft Teams, un nouveau prospect doit arriver dans un canal que tout le monde suit, avec nom, coordonnées et message, pour que la première personne disponible rappelle. n8n peut publier chaque prospect du formulaire dans un canal Teams en quelques secondes via un webhook <strong>Workflows</strong> de Teams, sans enregistrer d'application.</p>
+<h2>Important : l'ancien connecteur « Incoming Webhook » est en cours de retrait</h2><p>Microsoft retire les connecteurs Office 365 dans Teams, dont l'Incoming Webhook classique. Le remplaçant est l'application <strong>Workflows</strong> (basée sur Power Automate), qui fournit une URL de webhook publiant dans un canal. Ce guide utilise Workflows et envoie une <strong>Adaptive Card</strong>, le format recommandé par Microsoft. Vérifiez sur le blog développeurs de Microsoft les dates de retrait en vigueur pour votre organisation.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un nœud <strong>Webhook</strong> n8n (ou au déclencheur déjà en place).</li><li>Un nœud <strong>Code</strong> transforme le prospect en message Adaptive Card.</li><li>Un nœud <strong>HTTP Request</strong> l'envoie à l'URL Workflows de Teams.</li></ol>
+<h2>Étape 1 : créer le webhook Teams</h2><ol><li>Dans Teams, ouvrez le canal (par exemple <em>Prospects</em>), cliquez sur <em>⋯ → Workflows</em>.</li><li>Choisissez le modèle <em>Post to a channel when a webhook request is received</em> (publier dans un canal à la réception d'une requête webhook), nommez-le, confirmez l'équipe et le canal, enregistrez.</li><li>Copiez l'URL affichée. Traitez-la comme un mot de passe : quiconque la possède peut publier dans ce canal.</li></ol><p>Il faut un compte Microsoft 365 professionnel ou scolaire avec Teams, et votre administrateur doit autoriser l'application Workflows. Les messages s'affichent sous le nom du bot Workflows ; les icônes personnalisées ne sont pas prises en charge pour les Adaptive Cards.</p>
+<h2>Étape 2 : construire la carte</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// Builds a Microsoft Teams (Workflows webhook) Adaptive Card message for one lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function teamsMessage(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const validEmail = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email);
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 500);
+  const score = Number(j.score);
+  const hot = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(score) &amp;&amp; score &gt;= 70;
+  const title = (hot ? &#x27;🔥 Hot lead: &#x27; : &#x27;New lead: &#x27;) + cut(name, 80);
+
+  const facts = [];
+  if (email) facts.push({ title: &#x27;Email&#x27;, value: email });
+  if (phone) facts.push({ title: &#x27;Phone&#x27;, value: phone });
+  facts.push({ title: &#x27;Source&#x27;, value: source });
+  if (hot || Number.isFinite(score) &amp;&amp; j.score != null &amp;&amp; j.score !== &#x27;&#x27;) facts.push({ title: &#x27;Score&#x27;, value: String(score) });
+
+  const body = [
+    { type: &#x27;TextBlock&#x27;, text: title, weight: &#x27;Bolder&#x27;, size: &#x27;Medium&#x27;, wrap: true, color: hot ? &#x27;Attention&#x27; : &#x27;Default&#x27; },
+    { type: &#x27;FactSet&#x27;, facts },
+  ];
+  if (message) body.push({ type: &#x27;TextBlock&#x27;, text: message, wrap: true, isSubtle: true });
+
+  const card = {
+    $schema: &#x27;http://adaptivecards.io/schemas/adaptive-card.json&#x27;,
+    type: &#x27;AdaptiveCard&#x27;,
+    version: &#x27;1.4&#x27;,
+    body,
+  };
+  if (validEmail) card.actions = [{ type: &#x27;Action.OpenUrl&#x27;, title: &#x27;Reply by email&#x27;, url: &#x27;mailto:&#x27; + email }];
+
+  return {
+    type: &#x27;message&#x27;,
+    attachments: [{ contentType: &#x27;application/vnd.microsoft.card.adaptive&#x27;, contentUrl: null, content: card }],
+  };
+}
+
+return { json: teamsMessage($json) };</code></pre>
+<p>Le code lit les noms de champs courants en anglais et en français (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>). Les coordonnées vont dans un FactSet, le titre passe en rouge avec un emoji flamme si <code>score</code> vaut 70 ou plus, un bouton « Reply by email » n'est ajouté que si l'e-mail paraît valide, les caractères de contrôle sont retirés et les messages longs coupés à 500 caractères. Les libellés sont en anglais : traduisez-les dans le code si besoin. Testé sous Node sur cinq cas (prospect complet, nom français en deux champs avec e-mail invalide et message de 900 caractères, prospect vide, score non numérique, score vide). Pas encore testé sur un vrai tenant Teams.</p>
+<p>Besoin d'un score ? Ajoutez d'abord le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects à base de règles</a>.</p>
+<h2>Étape 3 : publier dans Teams</h2><p>Ajoutez un nœud <strong>HTTP Request</strong> : méthode <code>POST</code>, URL = votre URL Workflows, <em>Send Body</em> activé, type <em>JSON</em>, <em>Specify Body : Using JSON</em>, valeur :</p>
+<pre><code>{{ JSON.stringify($json) }}</code></pre>
+<p>Lancez un test : la carte doit apparaître dans le canal en quelques secondes. Si l'exécution échoue, ouvrez l'historique du flux dans l'application Workflows de Teams pour voir pourquoi. Stockez l'URL dans un identifiant n8n ou une variable d'environnement plutôt qu'en clair.</p>
+<h2>Bon à savoir</h2><ul><li>Envoyez l'alerte <em>après</em> la réponse instantanée au prospect, pour qu'un souci Teams ne retarde jamais le client. Messagerie Microsoft 365 ? Voir la <a href="outlook-microsoft-365-reponse-automatique-prospect-n8n.html">réponse automatique Outlook</a>.</li><li>Filtrez d'abord le spam : <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire</a>.</li><li>Ne publiez que ce dont l'équipe a besoin ; laissez de côté les données sensibles comme la santé (RGPD).</li><li>Votre équipe est sur Slack ? Même principe : <a href="alerte-slack-nouveau-prospect-n8n.html">alerte Slack nouveau prospect</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
