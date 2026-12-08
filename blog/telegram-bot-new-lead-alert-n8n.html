@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get every new lead on your phone with a Telegram bot and n8n</title><meta name="description" content="Send each form lead to Telegram with n8n: create a free bot, find the chat ID, a tested Code node with HTML escaping and tap-to-call, Telegram node settings, rate limits."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/telegram-bot-new-lead-alert-n8n.html">
+<meta property="og:title" content="Get every new lead on your phone with a Telegram bot and n8n"><meta property="og:description" content="Send each form lead to Telegram with n8n: create a free bot, find the chat ID, a tested Code node with HTML escaping and tap-to-call, Telegram node settings, rate limits."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Get every new lead on your phone with a Telegram bot and n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Get every new lead on your phone with a Telegram bot and n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>The lead that gets called first usually wins. If you live on your phone, a Telegram message is one of the fastest ways to hear about a new form lead: free, instant, works on any phone and on desktop. n8n can send it through your own Telegram bot in a few minutes.</p>
+<h2>How it works</h2><ol><li>Your form sends the lead to an n8n <strong>Webhook</strong> (or the trigger you already use).</li><li>A <strong>Code</strong> node formats the lead as a short Telegram message.</li><li>A <strong>Telegram</strong> node sends it to you, or to a group with your sales team.</li></ol>
+<h2>Step 1: create the bot</h2><ol><li>In Telegram, open <em>@BotFather</em>, send <code>/newbot</code>, choose a name and a username ending in <code>bot</code>.</li><li>BotFather replies with a <strong>token</strong>. Treat it like a password: anyone with it controls the bot.</li><li>Open your new bot and press <em>Start</em> (a bot cannot message you until you do). For a team, add the bot to a group instead.</li></ol>
+<h2>Step 2: find your chat ID</h2><p>Open <code>https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code> in a browser after sending your bot a message. Look for <code>"chat":{"id":...}</code>. A private chat ID is a positive number; a group ID is negative (often starting with <code>-100</code>). If the result is empty, send the bot (or the group) a new message and reload.</p>
+<h2>Step 3: build the message</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) after your trigger and paste:</p>
+<pre><code>// Builds a Telegram Bot API sendMessage body (HTML parse mode) for one lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+const esc = s =&gt; s.replace(/&amp;/g, &#x27;&amp;amp;&#x27;).replace(/&lt;/g, &#x27;&amp;lt;&#x27;).replace(/&gt;/g, &#x27;&amp;gt;&#x27;);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function telegramMessage(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 500);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+
+  const lines = [`&lt;b&gt;${hot ? &#x27;🔥 Hot lead&#x27; : &#x27;New lead&#x27;}: ${esc(cut(name, 80))}&lt;/b&gt;`];
+  if (email) lines.push(`Email: ${esc(email)}`);
+  // Only digits and + go into the tel: link; the shown text stays as typed.
+  const dial = phone.replace(/[^\d+]/g, &#x27;&#x27;);
+  if (phone) lines.push(dial.length &gt;= 6 ? `Phone: &lt;a href=&quot;tel:${dial}&quot;&gt;${esc(phone)}&lt;/a&gt;` : `Phone: ${esc(phone)}`);
+  lines.push(`Source: ${esc(source)}`);
+  if (hasScore) lines.push(`Score: ${score}`);
+  if (message) lines.push(&#x27;&#x27;, esc(message));
+
+  return {
+    text: lines.join(&#x27;\n&#x27;),
+    parse_mode: &#x27;HTML&#x27;,
+    link_preview_options: { is_disabled: true },
+  };
+}
+
+return { json: telegramMessage($json) };</code></pre>
+<p>It reads common field names in English and French (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>). The first line is bold and gets a fire emoji when <code>score</code> is 70 or more. The phone number becomes a tap-to-call link (only digits and <code>+</code> go into the link). Lead input is escaped (<code>&amp; &lt; &gt;</code>) because Telegram's HTML mode would otherwise read a visitor's text as tags; control characters are stripped and long messages are cut at 500 characters, well under Telegram's 4,096-character limit. Tested in Node on five cases (full lead, French split name with a 900-character message, empty lead, non-numeric score, injection attempt). Not yet tested against a live bot.</p>
+<p>Want a score? Add the <a href="lead-scoring-n8n-without-ai.html">rule-based lead scoring</a> node first.</p>
+<h2>Step 4: send it</h2><p>Add a <strong>Telegram</strong> node: create a Telegram credential with the bot token, then <em>Resource: Message</em>, <em>Operation: Send Message</em>, <em>Chat ID</em> = your chat ID, <em>Text</em> = <code>{{ $json.text }}</code>. Under <em>Additional Fields</em> set <em>Parse Mode</em> to <em>HTML</em>, turn on <em>Disable WebPage Preview</em>, and switch off <em>Append n8n Attribution</em> if your version shows it. Run a test: the message should reach your phone within seconds.</p>
+<p>Prefer the HTTP Request node? POST to <code>https://api.telegram.org/bot&lt;TOKEN&gt;/sendMessage</code> with the JSON body <code>{{ JSON.stringify({ ...$json, chat_id: 'YOUR_CHAT_ID' }) }}</code>. The Code node output already includes <code>parse_mode</code> and <code>link_preview_options</code>. Keep the token out of shared screenshots and exports.</p>
+<h2>Good to know</h2><ul><li>Limits: Telegram asks bots to stay around one message per second per chat and no more than 20 messages per minute in a group. For bursts (a CSV import), add a <em>Wait</em> node or <em>Loop Over Items</em> with a pause.</li><li>Send the alert <em>after</em> the instant reply to the lead, so a Telegram problem never delays the customer: <a href="speed-to-lead-automation-free.html">instant reply</a>.</li><li>Filter spam first: <a href="block-contact-form-spam-n8n.html">block contact-form spam</a>.</li><li>Telegram is a third-party service: only send what you need, and leave out sensitive data.</li><li>Rather use a push app with no bot? <a href="ntfy-push-notification-new-lead-n8n.html">ntfy push alert</a>. Team chat instead: <a href="slack-new-lead-alert-n8n.html">Slack</a> · <a href="google-chat-new-lead-alert-n8n.html">Google Chat</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

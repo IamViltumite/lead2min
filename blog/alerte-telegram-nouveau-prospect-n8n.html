@@ -1,0 +1,66 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recevoir chaque nouveau prospect sur Telegram avec un bot et n8n</title><meta name="description" content="Envoyez chaque prospect du formulaire sur Telegram avec n8n : bot gratuit, ID du chat, nœud Code testé avec échappement HTML et appel en un geste, réglages du nœud Telegram, limites."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/alerte-telegram-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Recevoir chaque nouveau prospect sur Telegram avec un bot et n8n"><meta property="og:description" content="Envoyez chaque prospect du formulaire sur Telegram avec n8n : bot gratuit, ID du chat, nœud Code testé avec échappement HTML et appel en un geste, réglages du nœud Telegram, limites."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Recevoir chaque nouveau prospect sur Telegram avec un bot et n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Recevoir chaque nouveau prospect sur Telegram avec un bot et n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Le prospect rappelé en premier est souvent celui qui signe. Si vous vivez sur votre téléphone, un message Telegram est l'un des moyens les plus rapides d'être prévenu d'un nouveau prospect : gratuit, instantané, sur mobile comme sur ordinateur. n8n peut l'envoyer via votre propre bot Telegram en quelques minutes.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un nœud <strong>Webhook</strong> n8n (ou au déclencheur déjà en place).</li><li>Un nœud <strong>Code</strong> met le prospect en forme en message Telegram court.</li><li>Un nœud <strong>Telegram</strong> vous l'envoie, à vous ou à un groupe avec vos commerciaux.</li></ol>
+<h2>Étape 1 : créer le bot</h2><ol><li>Dans Telegram, ouvrez <em>@BotFather</em>, envoyez <code>/newbot</code>, choisissez un nom et un identifiant finissant par <code>bot</code>.</li><li>BotFather répond avec un <strong>jeton</strong> (token). Traitez-le comme un mot de passe : il donne le contrôle du bot.</li><li>Ouvrez votre bot et appuyez sur <em>Démarrer</em> (un bot ne peut pas vous écrire avant). Pour une équipe, ajoutez plutôt le bot à un groupe.</li></ol>
+<h2>Étape 2 : trouver l'ID du chat</h2><p>Après avoir écrit au bot, ouvrez <code>https://api.telegram.org/bot&lt;JETON&gt;/getUpdates</code> dans un navigateur. Cherchez <code>"chat":{"id":...}</code>. Un chat privé a un ID positif ; un groupe a un ID négatif (souvent commençant par <code>-100</code>). Si le résultat est vide, renvoyez un message au bot (ou dans le groupe) et rechargez.</p>
+<h2>Étape 3 : construire le message</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// Builds a Telegram Bot API sendMessage body (HTML parse mode) for one lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+const esc = s =&gt; s.replace(/&amp;/g, &#x27;&amp;amp;&#x27;).replace(/&lt;/g, &#x27;&amp;lt;&#x27;).replace(/&gt;/g, &#x27;&amp;gt;&#x27;);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function telegramMessage(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 500);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+
+  const lines = [`&lt;b&gt;${hot ? &#x27;🔥 Hot lead&#x27; : &#x27;New lead&#x27;}: ${esc(cut(name, 80))}&lt;/b&gt;`];
+  if (email) lines.push(`Email: ${esc(email)}`);
+  // Only digits and + go into the tel: link; the shown text stays as typed.
+  const dial = phone.replace(/[^\d+]/g, &#x27;&#x27;);
+  if (phone) lines.push(dial.length &gt;= 6 ? `Phone: &lt;a href=&quot;tel:${dial}&quot;&gt;${esc(phone)}&lt;/a&gt;` : `Phone: ${esc(phone)}`);
+  lines.push(`Source: ${esc(source)}`);
+  if (hasScore) lines.push(`Score: ${score}`);
+  if (message) lines.push(&#x27;&#x27;, esc(message));
+
+  return {
+    text: lines.join(&#x27;\n&#x27;),
+    parse_mode: &#x27;HTML&#x27;,
+    link_preview_options: { is_disabled: true },
+  };
+}
+
+return { json: telegramMessage($json) };</code></pre>
+<p>Il lit les noms de champs courants en anglais et en français (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>). La première ligne est en gras, avec un emoji flamme quand <code>score</code> vaut 70 ou plus. Le téléphone devient un lien pour appeler d'un geste (seuls les chiffres et le <code>+</code> entrent dans le lien). Les saisies du prospect sont échappées (<code>&amp; &lt; &gt;</code>), sinon le mode HTML de Telegram lirait le texte d'un visiteur comme des balises ; les caractères de contrôle sont retirés et les messages longs coupés à 500 caractères, loin de la limite Telegram de 4 096. Les libellés sont en anglais : traduisez-les dans le code si besoin. Testé sous Node sur cinq cas (prospect complet, nom français en deux champs avec message de 900 caractères, prospect vide, score non numérique, tentative d'injection). Pas encore testé sur un vrai bot.</p>
+<p>Besoin d'un score ? Ajoutez d'abord le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects à base de règles</a>.</p>
+<h2>Étape 4 : l'envoyer</h2><p>Ajoutez un nœud <strong>Telegram</strong> : créez un identifiant Telegram avec le jeton du bot, puis <em>Resource : Message</em>, <em>Operation : Send Message</em>, <em>Chat ID</em> = votre ID, <em>Text</em> = <code>{{ $json.text }}</code>. Dans <em>Additional Fields</em>, mettez <em>Parse Mode</em> sur <em>HTML</em>, activez <em>Disable WebPage Preview</em> et désactivez <em>Append n8n Attribution</em> si votre version l'affiche. Lancez un test : le message doit arriver sur votre téléphone en quelques secondes.</p>
+<p>Vous préférez le nœud HTTP Request ? Faites un POST vers <code>https://api.telegram.org/bot&lt;JETON&gt;/sendMessage</code> avec le corps JSON <code>{{ JSON.stringify({ ...$json, chat_id: 'VOTRE_CHAT_ID' }) }}</code>. La sortie du nœud Code contient déjà <code>parse_mode</code> et <code>link_preview_options</code>. Ne montrez pas le jeton dans des captures ou exports partagés.</p>
+<h2>Bon à savoir</h2><ul><li>Limites : Telegram demande aux bots de rester vers un message par seconde par chat et 20 messages par minute au plus dans un groupe. En cas de rafale (import CSV), ajoutez un nœud <em>Wait</em> ou <em>Loop Over Items</em> avec une pause.</li><li>Envoyez l'alerte <em>après</em> la réponse instantanée au prospect, pour qu'un souci Telegram ne retarde jamais le client.</li><li>Filtrez d'abord le spam : <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire</a>.</li><li>Telegram est un service tiers : n'envoyez que le nécessaire et laissez de côté les données sensibles (RGPD).</li><li>Plutôt une appli de notification sans bot ? <a href="notification-push-ntfy-nouveau-prospect-n8n.html">Alerte push ntfy</a>. Messagerie d'équipe : <a href="alerte-slack-nouveau-prospect-n8n.html">Slack</a> · <a href="alerte-google-chat-nouveau-prospect-n8n.html">Google Chat</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
