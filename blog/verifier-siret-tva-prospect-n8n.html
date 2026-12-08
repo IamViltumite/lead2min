@@ -1,0 +1,67 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérifier le SIRET ou le numéro de TVA d&#x27;un prospect B2B avec n8n</title><meta name="description" content="Nœud Code n8n testé qui contrôle le SIREN, le SIRET (Luhn, exception La Poste), la clé de TVA française et le numéro belge : repérez les fautes de frappe avant de facturer, sans API."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/verifier-siret-tva-prospect-n8n.html">
+<meta property="og:title" content="Vérifier le SIRET ou le numéro de TVA d&#x27;un prospect B2B avec n8n"><meta property="og:description" content="Nœud Code n8n testé qui contrôle le SIREN, le SIRET (Luhn, exception La Poste), la clé de TVA française et le numéro belge : repérez les fautes de frappe avant de facturer, sans API."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"V\u00e9rifier le SIRET ou le num\u00e9ro de TVA d'un prospect B2B avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Vérifier le SIRET ou le numéro de TVA d&#x27;un prospect B2B avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si vous vendez à des professionnels, votre formulaire de devis demande sans doute un SIRET ou un numéro de TVA. Les gens se trompent d'un chiffre, collent le numéro avec des points et des espaces, ou tapent un SIRET là où vous attendiez une TVA. On s'en aperçoit au moment de facturer. Or le SIREN, le SIRET, la TVA française et le numéro d'entreprise belge contiennent une <strong>clé de contrôle</strong> : n8n peut repérer la plupart des fautes de frappe dès l'arrivée du prospect, sans API ni compte.</p>
+<h2>Ce que vérifie le nœud Code</h2><ul>
+<li><strong>SIREN</strong> (9 chiffres) et <strong>SIRET</strong> (14 chiffres) : algorithme de Luhn, avec l'exception connue de La Poste (SIRET commençant par 356000000).</li>
+<li><strong>TVA intracommunautaire française</strong> (FR + clé de 2 caractères + SIREN) : contrôle du SIREN et, pour les clés numériques, de la clé <code>(12 + 3 × (SIREN mod 97)) mod 97</code>. À partir d'un SIREN ou SIRET valide, il calcule aussi le numéro de TVA.</li>
+<li><strong>Numéro d'entreprise / TVA belge</strong> (10 chiffres, avec ou sans BE) : contrôle modulo 97 des deux derniers chiffres.</li>
+<li>Autres TVA européennes courantes (DE, ES, IT, NL, LU, PT, AT, IE) : <em>longueur et format seulement</em>, signalé comme tel.</li></ul>
+<h2>Le workflow</h2><ol>
+<li>Votre déclencheur de formulaire (un <a href="formulaire-site-reponse-automatique-n8n.html">webhook</a>, <a href="tally-formulaire-reponse-automatique-n8n.html">Tally</a>, <a href="typeform-webhook-reponse-automatique-n8n.html">Typeform</a>…).</li>
+<li>Un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em> avec le code ci-dessous.</li>
+<li>Un nœud <strong>If</strong> sur <code>{{ $json.companyIdValid }}</code> : vrai → réponse normale et CRM ; faux → la même réponse avec une phrase polie demandant de confirmer le numéro, et un statut « vérifier SIRET » dans votre <a href="google-sheets-crm-prospects-n8n.html">Google Sheet</a>.</li></ol>
+<pre><code>// n8n Code node (Run Once for Each Item): check the company ID a B2B lead typed (SIREN, SIRET, FR/BE VAT, BE enterprise number).
+// Format and checksum only: a valid number may still be closed or belong to someone else.
+const d = ($json.body &amp;&amp; typeof $json.body === &#x27;object&#x27;) ? $json.body : $json;
+const pick = (...k) =&gt; { for (const x of k) { const v = d[x]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; };
+const raw = pick(&#x27;company_id&#x27;, &#x27;companyId&#x27;, &#x27;vat&#x27;, &#x27;vat_number&#x27;, &#x27;tva&#x27;, &#x27;numero_tva&#x27;, &#x27;siret&#x27;, &#x27;siren&#x27;, &#x27;bce&#x27;, &#x27;enterprise_number&#x27;);
+const luhn = s =&gt; { let sum = 0; for (let i = 0; i &lt; s.length; i++) { let n = +s[s.length - 1 - i]; if (i % 2) { n *= 2; if (n &gt; 9) n -= 9; } sum += n; } return sum % 10 === 0; };
+const sirenOk = s =&gt; /^\d{9}$/.test(s) &amp;&amp; luhn(s);
+const siretOk = s =&gt; /^\d{14}$/.test(s) &amp;&amp; (luhn(s) || (s.startsWith(&#x27;356000000&#x27;) &amp;&amp; [...s].reduce((a, c) =&gt; a + +c, 0) % 5 === 0)); // La Poste exception
+const frKey = siren =&gt; String((12 + 3 * (Number(siren) % 97)) % 97).padStart(2, &#x27;0&#x27;);
+const beOk = s =&gt; /^[01]\d{9}$/.test(s) &amp;&amp; 97 - (Number(s.slice(0, 8)) % 97) === Number(s.slice(8));
+const OTHER_EU = { DE: /^\d{9}$/, ES: /^[A-Z0-9]\d{7}[A-Z0-9]$/, IT: /^\d{11}$/, NL: /^\d{9}B\d{2}$/, LU: /^\d{8}$/, PT: /^\d{9}$/, AT: /^U\d{8}$/, IE: /^\d{7}[A-Z]{1,2}$|^\d[A-Z+*]\d{5}[A-Z]$/ };
+let s = raw.toUpperCase().replace(/[\s.\-\/]/g, &#x27;&#x27;);
+let r = { companyIdInput: raw, companyIdType: &#x27;none&#x27;, companyIdValid: false, companyIdNormalized: &#x27;&#x27;, siren: &#x27;&#x27;, vatNumber: &#x27;&#x27;, companyIdNote: &#x27;&#x27; };
+if (!s) { r.companyIdNote = &#x27;empty&#x27;; }
+else if (/^\d{9}$/.test(s)) {
+  r.companyIdType = &#x27;siren&#x27;; r.companyIdValid = sirenOk(s);
+  if (r.companyIdValid) { r.siren = s; r.companyIdNormalized = s; r.vatNumber = &#x27;FR&#x27; + frKey(s) + s; } else r.companyIdNote = &#x27;SIREN checksum fails (typo?)&#x27;;
+} else if (/^\d{14}$/.test(s)) {
+  r.companyIdType = &#x27;siret&#x27;; r.companyIdValid = siretOk(s) &amp;&amp; (s.startsWith(&#x27;356000000&#x27;) || sirenOk(s.slice(0, 9)));
+  if (r.companyIdValid) { r.siren = s.slice(0, 9); r.companyIdNormalized = s; r.vatNumber = &#x27;FR&#x27; + frKey(r.siren) + r.siren; } else r.companyIdNote = &#x27;SIRET checksum fails (typo?)&#x27;;
+} else if (/^FR[0-9A-Z]{2}\d{9}$/.test(s)) {
+  r.companyIdType = &#x27;vat_fr&#x27;; const siren = s.slice(4); const key = s.slice(2, 4);
+  const keyOk = /^\d\d$/.test(key) ? key === frKey(siren) : true; // letter keys: format only
+  r.companyIdValid = sirenOk(siren) &amp;&amp; keyOk;
+  if (r.companyIdValid) { r.siren = siren; r.vatNumber = s; r.companyIdNormalized = s; if (!/^\d\d$/.test(key)) r.companyIdNote = &#x27;letter key: format checked only&#x27;; }
+  else r.companyIdNote = sirenOk(siren) ? &#x27;VAT key does not match SIREN&#x27; : &#x27;SIREN part checksum fails&#x27;;
+} else if (/^(BE)?[01]\d{9}$/.test(s)) {
+  const n = s.replace(/^BE/, &#x27;&#x27;); r.companyIdType = &#x27;be&#x27;; r.companyIdValid = beOk(n);
+  if (r.companyIdValid) { r.companyIdNormalized = n; r.vatNumber = &#x27;BE&#x27; + n; } else r.companyIdNote = &#x27;Belgian number checksum fails (typo?)&#x27;;
+} else if (/^[A-Z]{2}/.test(s) &amp;&amp; OTHER_EU[s.slice(0, 2)]) {
+  r.companyIdType = &#x27;vat_&#x27; + s.slice(0, 2).toLowerCase(); r.companyIdValid = OTHER_EU[s.slice(0, 2)].test(s.slice(2));
+  if (r.companyIdValid) { r.vatNumber = s; r.companyIdNormalized = s; r.companyIdNote = &#x27;format checked only&#x27;; } else r.companyIdNote = &#x27;wrong length/format for &#x27; + s.slice(0, 2);
+} else { r.companyIdType = &#x27;unknown&#x27;; r.companyIdNote = &#x27;unrecognized format&#x27;; }
+return { json: { ...$json, ...r } };</code></pre>
+<p>Il lit le premier champ rempli parmi les noms courants (<code>siret</code>, <code>siren</code>, <code>tva</code>, <code>numero_tva</code>, <code>vat</code>, <code>bce</code>, <code>company_id</code>…), avec ou sans enveloppe <code>body</code>, retire espaces, points, tirets et barres obliques, puis ajoute <code>companyIdType</code>, <code>companyIdValid</code>, <code>companyIdNormalized</code>, <code>siren</code>, <code>vatNumber</code> et une courte note <code>companyIdNote</code> en cas d'échec (en anglais, à adapter si vous l'affichez). Tous les champs d'origine sont conservés. Testé dans Node sur 14 cas : SIREN et SIRET avec espaces, une faute d'un chiffre dans chacun, l'exception La Poste, une TVA française à la clé fausse, des numéros belges avec points (valide et erroné), une TVA allemande correcte et trop courte, une TVA néerlandaise, du texte bidon et un champ vide.</p>
+<h2>Ce qu'une clé de contrôle ne prouve pas</h2>
+<p>Un numéro qui passe est <em>bien formé</em>, pas forcément réel : il peut appartenir à une entreprise fermée ou à quelqu'un d'autre. Ne rejetez pas un prospect sur ce seul critère et ne bloquez jamais la <a href="formulaire-site-reponse-automatique-n8n.html">réponse immédiate</a> ; servez-vous-en pour corriger les fautes tôt. Pour une certitude avant de facturer, vérifiez la TVA dans le service gratuit VIES de la Commission européenne, ou le SIREN dans l'annuaire officiel des entreprises, à la main ou dans un workflow séparé.</p>
+<h2>Conseils</h2><ul>
+<li>Combinez avec la <a href="verifier-email-prospect-fautes-frappe-n8n.html">vérification des fautes dans l'e-mail</a> pour que coordonnées et données de facturation soient propres avant d'entrer dans le CRM.</li>
+<li>Un SIRET valide est un bon signal B2B : ajoutez quelques points dans votre <a href="scoring-prospects-n8n-sans-ia.html">scoring</a>.</li>
+<li>Rangez <code>vatNumber</code> dans une colonne dédiée de votre <a href="crm-prospects-hubspot-gratuit-n8n.html">CRM</a>, pour la reprendre telle quelle sur la facture.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
