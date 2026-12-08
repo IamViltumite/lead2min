@@ -1,0 +1,70 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Créer une tâche ClickUp pour chaque nouveau prospect avec n8n (priorité + échéance de rappel)</title><meta name="description" content="Transformez chaque prospect du formulaire en tâche ClickUp avec n8n : jeton API personnel gratuit, nœud Code testé (description en texte brut, priorité 1-4 selon le score, échéance 1 h / 24 h), réglages du nœud ClickUp."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/tache-clickup-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Créer une tâche ClickUp pour chaque nouveau prospect avec n8n (priorité + échéance de rappel)"><meta property="og:description" content="Transformez chaque prospect du formulaire en tâche ClickUp avec n8n : jeton API personnel gratuit, nœud Code testé (description en texte brut, priorité 1-4 selon le score, échéance 1 h / 24 h), réglages du nœud ClickUp."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Cr\u00e9er une t\u00e2che ClickUp pour chaque nouveau prospect avec n8n (priorit\u00e9 + \u00e9ch\u00e9ance de rappel)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Créer une tâche ClickUp pour chaque nouveau prospect avec n8n (priorité + échéance de rappel)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si votre équipe organise déjà son travail dans ClickUp, les nouveaux prospects y ont leur place : une tâche par prospect, assignée, avec une échéance. Recopier les prospects du formulaire à la main est lent et s'oublie facilement. n8n peut créer la tâche dès l'arrivée du prospect, avec une priorité et une échéance qui correspondent au délai de rappel.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un nœud <strong>Webhook</strong> n8n (ou au déclencheur déjà en place).</li><li>Un nœud <strong>Code</strong> prépare le nom de la tâche, une description en texte brut, une priorité et une échéance.</li><li>Le nœud <strong>ClickUp</strong> intégré crée la tâche dans votre liste <em>Prospects</em>.</li></ol>
+<h2>Étape 1 : connecter ClickUp à n8n</h2><ol><li>Dans ClickUp, ouvrez le menu de votre avatar → <strong>Settings</strong> → <strong>Apps</strong> et générez un <strong>jeton API personnel</strong> (il commence par <code>pk_</code>).</li><li>Dans n8n, ajoutez un nœud <strong>ClickUp</strong>, créez un identifiant de type <em>ClickUp API</em> et collez le jeton. n8n propose aussi OAuth2.</li><li>Gardez le jeton privé : il agit en votre nom.</li></ol><p>L'API ClickUp est disponible avec l'offre gratuite. Les libellés des menus ClickUp changent de temps en temps ; s'ils diffèrent, cherchez « API token » dans l'aide ClickUp.</p>
+<h2>Étape 2 : préparer la tâche</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// Builds a ClickUp task (name, plain-text description, priority, due date) for one lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function clickupTask(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 1000);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+
+  const t = Date.parse(j.received_at);
+  const received = Number.isFinite(t) ? new Date(t) : new Date();
+  // Due date = the follow-up deadline: 1 hour for hot leads, 24 hours otherwise.
+  const due = new Date(received.getTime() + (hot ? 1 : 24) * 3600 * 1000);
+
+  const lines = [];
+  if (email) lines.push(&#x27;Email: &#x27; + email);
+  if (phone) lines.push(&#x27;Phone: &#x27; + phone);
+  lines.push(&#x27;Source: &#x27; + source);
+  if (hasScore) lines.push(&#x27;Score: &#x27; + score);
+  lines.push(&#x27;Received: &#x27; + received.toISOString());
+  if (message) lines.push(&#x27;&#x27;, &#x27;Message:&#x27;, message);
+
+  return {
+    taskName: (hot ? &#x27;HOT – &#x27; : &#x27;&#x27;) + cut(name, 100) + (email ? &#x27; – &#x27; + email : &#x27;&#x27;),
+    taskContent: lines.join(&#x27;\n&#x27;),
+    // ClickUp priority: 1 urgent, 2 high, 3 normal, 4 low.
+    priority: hot ? 1 : hasScore &amp;&amp; score &lt; 30 ? 4 : 3,
+    due: due.toISOString(),
+    hot,
+  };
+}
+
+return { json: clickupTask($json) };</code></pre>
+<p>Il lit les noms de champs courants en français et en anglais (<code>nom</code>, <code>name</code>, <code>full_name</code>, <code>prenom</code>/<code>first_name</code> + <code>last_name</code>, <code>email</code>, <code>tel</code>/<code>phone</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>, <code>score</code>, <code>received_at</code>). Il renvoie :</p><ul><li><code>taskName</code> : nom et e-mail, précédés de <em>HOT</em> si le <code>score</code> vaut 70 ou plus.</li><li><code>taskContent</code> : e-mail, téléphone, source, score, heure de réception et message, en texte brut (pas de Markdown : rien de ce que tape un visiteur ne devient lien ou mise en forme).</li><li><code>priority</code> : l'échelle ClickUp, 1 = urgent pour un prospect chaud, 4 = basse sous 30, 3 = normale sinon.</li><li><code>due</code> : l'échéance de rappel, 1 heure après le prospect s'il est chaud, 24 heures sinon.</li></ul><p>Les caractères de contrôle sont supprimés, les noms coupés à 100 caractères et les messages à 1 000. Testé dans Node sur cinq cas (prospect chaud complet, nom français en deux champs avec score bas et message de 1 500 caractères, prospect vide, score et date invalides, nom très long). Pas encore testé sur un vrai espace ClickUp.</p>
+<p>Besoin d'un score ? Ajoutez d'abord le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects à base de règles</a>.</p>
+<h2>Étape 3 : créer la tâche</h2><p>Dans le nœud <strong>ClickUp</strong>, choisissez <em>Resource : Task</em>, <em>Operation : Create</em>, sélectionnez <strong>Team</strong> (espace de travail), <strong>Space</strong>, dossier et <strong>List</strong> dans les menus, puis :</p><ul><li><strong>Name</strong> : <code>{{ $json.taskName }}</code></li><li><em>Additional Fields</em> → <strong>Content</strong> : <code>{{ $json.taskContent }}</code></li><li><em>Additional Fields</em> → <strong>Priority</strong> : <code>{{ $json.priority }}</code></li><li><em>Additional Fields</em> → <strong>Due Date</strong> : <code>{{ $json.due }}</code></li><li>En option : <strong>Assignees</strong> (la personne de permanence) et <strong>Tags</strong> comme <code>prospect</code>.</li></ul><p>Lancez un test : la tâche doit apparaître dans la liste avec son drapeau de priorité et son échéance.</p>
+<h2>Bon à savoir</h2><ul><li>Envoyez la réponse instantanée au prospect <em>avant</em> de créer la tâche, pour qu'un souci ClickUp ne retarde jamais le client.</li><li>Filtrez d'abord le spam : <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire</a>.</li><li>ClickUp limite les requêtes API par jeton et par minute (selon l'offre). Le trafic normal d'un formulaire en est très loin ; pour un import CSV, utilisez <em>Loop Over Items</em> avec un court <em>Wait</em>.</li><li>Ne mettez dans la tâche que ce dont l'équipe a besoin (RGPD).</li><li>Plutôt Trello ? <a href="carte-trello-nouveau-prospect-n8n.html">Carte Trello par prospect</a>. Une notification en plus ? <a href="alerte-slack-nouveau-prospect-n8n.html">Alerte Slack</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
