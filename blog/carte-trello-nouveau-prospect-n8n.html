@@ -1,0 +1,70 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Créer une carte Trello pour chaque nouveau prospect avec n8n (avec échéance de rappel)</title><meta name="description" content="Transformez chaque prospect du formulaire en carte Trello avec n8n : identifiant API Trello gratuit, nœud Code testé (description Markdown propre et sécurisée, échéance 1 h / 24 h), réglages du nœud Trello."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/carte-trello-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Créer une carte Trello pour chaque nouveau prospect avec n8n (avec échéance de rappel)"><meta property="og:description" content="Transformez chaque prospect du formulaire en carte Trello avec n8n : identifiant API Trello gratuit, nœud Code testé (description Markdown propre et sécurisée, échéance 1 h / 24 h), réglages du nœud Trello."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Cr\u00e9er une carte Trello pour chaque nouveau prospect avec n8n (avec \u00e9ch\u00e9ance de rappel)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Créer une carte Trello pour chaque nouveau prospect avec n8n (avec échéance de rappel)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Beaucoup de petites équipes suivent déjà leurs ventes sur un tableau Trello : <em>Nouveau</em>, <em>Contacté</em>, <em>Devis envoyé</em>, <em>Gagné</em>. Le point faible, c'est la première colonne : quelqu'un doit recopier chaque prospect du formulaire dans une carte, et le prospect attend. n8n peut créer la carte automatiquement dès l'arrivée du prospect, avec une échéance qui correspond au délai de rappel.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un nœud <strong>Webhook</strong> n8n (ou au déclencheur déjà en place).</li><li>Un nœud <strong>Code</strong> prépare le titre de la carte, une description propre et une échéance.</li><li>Le nœud <strong>Trello</strong> intégré crée la carte dans votre liste <em>Nouveaux prospects</em>.</li></ol>
+<h2>Étape 1 : connecter Trello à n8n</h2><ol><li>Dans n8n, ajoutez un nœud <strong>Trello</strong> et créez un identifiant Trello. Il demande une <strong>clé API</strong> et un <strong>jeton</strong> (token).</li><li>Obtenez-les sur la page développeur de Trello (l'écran d'identifiant n8n y renvoie) : créez une entrée Power-Up/app pour votre espace de travail pour la clé, puis générez un jeton pour votre compte.</li><li>Gardez le jeton privé : il agit en votre nom sur l'API Trello.</li></ol><p>L'API Trello est disponible avec l'offre gratuite. Les libellés des pages développeur Trello changent de temps en temps ; suivez le lien d'aide de n8n s'ils diffèrent.</p>
+<h2>Étape 2 : préparer la carte</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// Builds a Trello card (name, Markdown description, due date) for one lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+// Escape Markdown so a visitor cannot inject links, images or formatting.
+const md = s =&gt; s.replace(/([\`*_{}\[\]()&lt;&gt;#+\-.!|~])/g, &#x27;\$1&#x27;);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function trelloCard(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 1000);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+
+  const t = Date.parse(j.received_at);
+  const received = Number.isFinite(t) ? new Date(t) : new Date();
+  // Due date = the follow-up deadline: 1 hour for hot leads, 24 hours otherwise.
+  const due = new Date(received.getTime() + (hot ? 1 : 24) * 3600 * 1000);
+
+  const lines = [];
+  if (email) lines.push(&#x27;**Email:** &#x27; + md(email));
+  if (phone) lines.push(&#x27;**Phone:** &#x27; + md(phone));
+  lines.push(&#x27;**Source:** &#x27; + md(source));
+  if (hasScore) lines.push(&#x27;**Score:** &#x27; + score);
+  lines.push(&#x27;**Received:** &#x27; + received.toISOString());
+  if (message) lines.push(&#x27;&#x27;, &#x27;---&#x27;, &#x27;&#x27;, md(message));
+
+  return {
+    cardName: (hot ? &#x27;🔥 &#x27; : &#x27;&#x27;) + cut(name, 100) + (email ? &#x27; – &#x27; + email : &#x27;&#x27;),
+    cardDesc: lines.join(&#x27;\n&#x27;),
+    due: due.toISOString(),
+    hot,
+  };
+}
+
+return { json: trelloCard($json) };</code></pre>
+<p>Il lit les noms de champs courants en anglais et en français (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>, <code>score</code>, <code>received_at</code>). Il renvoie :</p><ul><li><code>cardName</code> : nom et e-mail, avec un emoji flamme quand <code>score</code> vaut 70 ou plus.</li><li><code>cardDesc</code> : e-mail, téléphone, source, score, heure de réception et message, en Markdown Trello. Les saisies du prospect sont échappées : un visiteur ne peut pas cacher un lien ou une image dans la carte.</li><li><code>due</code> : l'échéance de rappel, 1 heure après le prospect s'il est chaud, 24 heures sinon. Trello affiche ensuite les cartes en retard en rouge.</li></ul><p>Les caractères de contrôle sont retirés et les messages longs coupés à 1 000 caractères. Les libellés sont en anglais : traduisez-les dans le code si besoin. Testé sous Node sur cinq cas (prospect chaud complet, nom français en deux champs avec message de 1 500 caractères, prospect vide, score et date invalides, tentative d'injection Markdown). Pas encore testé sur un vrai tableau Trello.</p>
+<p>Besoin d'un score ? Ajoutez d'abord le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects à base de règles</a>.</p>
+<h2>Étape 3 : créer la carte</h2><p>Dans le nœud <strong>Trello</strong>, choisissez <em>Resource : Card</em>, <em>Operation : Create</em>, puis :</p><ul><li><strong>List ID</strong> : l'identifiant de votre liste <em>Nouveaux prospects</em>. Astuce : ouvrez une carte de cette liste, ajoutez <code>.json</code> à la fin de l'URL de la carte et cherchez <code>idList</code>.</li><li><strong>Name</strong> : <code>{{ $json.cardName }}</code></li><li><strong>Description</strong> : <code>{{ $json.cardDesc }}</code></li><li><em>Additional Fields</em> → <strong>Due Date</strong> : <code>{{ $json.due }}</code></li></ul><p>Lancez un test : la carte doit apparaître en bas de la liste. Ajoutez <em>Position : top</em> dans Additional Fields pour avoir le prospect le plus récent en haut.</p>
+<h2>Bon à savoir</h2><ul><li>Envoyez la réponse instantanée au prospect <em>avant</em> de créer la carte, pour qu'un souci Trello ne retarde jamais le client.</li><li>Filtrez d'abord le spam : <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire</a>.</li><li>Trello limite les requêtes API par jeton (environ 100 requêtes par 10 secondes). Le trafic normal d'un formulaire en est très loin ; pour un import CSV, utilisez <em>Loop Over Items</em> avec un court <em>Wait</em>.</li><li>Ne mettez dans la carte que ce dont l'équipe a besoin (RGPD).</li><li>Une notification en plus de la carte ? <a href="alerte-slack-nouveau-prospect-n8n.html">Alerte Slack</a> · <a href="alerte-google-chat-nouveau-prospect-n8n.html">Alerte Google Chat</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
