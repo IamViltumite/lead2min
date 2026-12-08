@@ -1,0 +1,80 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free phone push notification for every new lead with ntfy and n8n</title><meta name="description" content="Get a push on your phone for each new lead, no chat app or API key: a tested n8n Code node builds an ntfy notification with Call/Email buttons, hot-lead priority and a private mode."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/ntfy-push-notification-new-lead-n8n.html">
+<meta property="og:title" content="Free phone push notification for every new lead with ntfy and n8n"><meta property="og:description" content="Get a push on your phone for each new lead, no chat app or API key: a tested n8n Code node builds an ntfy notification with Call/Email buttons, hot-lead priority and a private mode."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Free phone push notification for every new lead with ntfy and n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Free phone push notification for every new lead with ntfy and n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Email notifications for new leads arrive silently, and you see them an hour later. Telegram, Slack and Discord alerts work well, but some people do not want another chat app. <strong>ntfy</strong> is a free, open-source push notification service: install the ntfy app on Android or iPhone, subscribe to a topic, and anything posted to that topic pops up on your phone. n8n can post to it with a single HTTP Request node, no account and no API key needed.</p>
+<h2>The workflow</h2><ol>
+<li>Your form trigger (a <a href="contact-form-auto-reply-n8n.html">webhook</a>, <a href="tally-form-instant-reply-n8n.html">Tally</a>, <a href="facebook-lead-ads-instant-reply-n8n.html">Facebook Lead Ads</a>…), optionally after a <a href="lead-scoring-n8n-without-ai.html">lead scoring</a> node.</li>
+<li>A <strong>Code</strong> node that builds the notification.</li>
+<li>An <strong>If</strong> node on <code>{{ $json.notify }}</code>, so empty or junk submissions do not wake you up.</li>
+<li>An <strong>HTTP Request</strong> node that posts it to ntfy.</li></ol>
+<h2>Step 1: pick a secret topic and subscribe</h2>
+<p>On the public server ntfy.sh, topics have no password: <strong>anyone who knows the topic name can read the messages</strong>. Use a long random name such as <code>leads-agency-7f3k9q2x</code>, not "leads". Install the ntfy app, tap +, enter the topic, and keep the default server <code>https://ntfy.sh</code>.</p>
+<h2>Step 2: the Code node</h2><p>Add a <strong>Code</strong> node in <em>Run Once for Each Item</em> mode, paste the code and change <code>TOPIC</code>:</p>
+<pre><code>// n8n Code node (Run Once for Each Item): build an ntfy push notification for a new lead.
+const TOPIC = &#x27;leads-CHANGE-ME-7f3k9q2x&#x27;; // long random topic: anyone who knows it can read it
+const PRIVATE_MODE = false;              // true = no email/phone/message sent to ntfy
+const HOT_SCORE = 70;                    // score &gt;= this → urgent priority
+const LANG = &#x27;en&#x27;;                       // &#x27;en&#x27; or &#x27;fr&#x27;
+const L = LANG === &#x27;fr&#x27;
+  ? { t: &#x27;Nouveau prospect&#x27;, call: &#x27;Appeler&#x27;, mail: &#x27;Écrire&#x27;, none: &#x27;(pas de message)&#x27;, src: &#x27;Source&#x27; }
+  : { t: &#x27;New lead&#x27;, call: &#x27;Call&#x27;, mail: &#x27;Email&#x27;, none: &#x27;(no message)&#x27;, src: &#x27;Source&#x27; };
+const d = ($json.body &amp;&amp; typeof $json.body === &#x27;object&#x27;) ? $json.body : $json;
+const pick = (...k) =&gt; { for (const x of k) { const v = d[x]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; };
+const clean = s =&gt; s.replace(/[\u0000-\u001f\u007f]+/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim();
+let name = clean(pick(&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;fullName&#x27;, &#x27;nom_complet&#x27;, &#x27;nom&#x27;) || [pick(&#x27;first_name&#x27;, &#x27;firstName&#x27;, &#x27;prenom&#x27;, &#x27;prénom&#x27;), pick(&#x27;last_name&#x27;, &#x27;lastName&#x27;)].join(&#x27; &#x27;));
+if (/@/.test(name)) name = &#x27;&#x27;;
+let email = pick(&#x27;email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;).toLowerCase();
+if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) email = &#x27;&#x27;;
+const digits = pick(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;téléphone&#x27;, &#x27;mobile&#x27;, &#x27;portable&#x27;).replace(/[^\d+]/g, &#x27;&#x27;).replace(/(?!^)\+/g, &#x27;&#x27;);
+const phone = digits.replace(/\D/g, &#x27;&#x27;).length &gt;= 8 &amp;&amp; digits.replace(/\D/g, &#x27;&#x27;).length &lt;= 15 ? digits : &#x27;&#x27;;
+const message = clean(pick(&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;, &#x27;demande&#x27;));
+const source = clean(pick(&#x27;source&#x27;, &#x27;utm_source&#x27;, &#x27;form&#x27;));
+const score = Number(pick(&#x27;score&#x27;, &#x27;leadScore&#x27;));
+const hot = Number.isFinite(score) &amp;&amp; score &gt;= HOT_SCORE;
+const cut = (s, n) =&gt; s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s;
+const first = name.split(&#x27; &#x27;)[0] || &#x27;&#x27;;
+const who = PRIVATE_MODE ? (first || &#x27;?&#x27;) : (name || email || phone || &#x27;?&#x27;);
+const lines = [];
+if (!PRIVATE_MODE) {
+  if (phone) lines.push(&#x27;📞 &#x27; + phone);
+  if (email) lines.push(&#x27;✉️ &#x27; + email);
+  lines.push(message ? cut(message, 300) : L.none);
+}
+if (source) lines.push(L.src + &#x27;: &#x27; + cut(source, 60));
+const actions = [];
+if (!PRIVATE_MODE &amp;&amp; phone) actions.push({ action: &#x27;view&#x27;, label: L.call, url: &#x27;tel:&#x27; + phone, clear: true });
+if (!PRIVATE_MODE &amp;&amp; email) actions.push({ action: &#x27;view&#x27;, label: L.mail, url: &#x27;mailto:&#x27; + email, clear: true });
+const ntfy = {
+  topic: TOPIC,
+  title: cut(L.t + &#x27;: &#x27; + who, 100),
+  message: lines.join(&#x27;\n&#x27;) || L.t,
+  priority: hot ? 5 : 4,
+  tags: hot ? [&#x27;fire&#x27;] : [&#x27;bell&#x27;],
+};
+if (actions.length) ntfy.actions = actions;
+return { json: { ...$json, ntfy, hot, notify: !!(name || email || phone) } };</code></pre>
+<p>What it does: reads the fields with or without a <code>body</code> wrapper and under common EN/FR names; builds a title like "New lead: Marie Dupont" (falling back to the email or phone); puts the phone, a valid email and the first 300 characters of the message in the body on separate lines; removes line breaks and control characters from the lead's text; adds <em>Call</em> and <em>Email</em> buttons (<code>tel:</code> and <code>mailto:</code> links) so you can reply from the notification; and uses the highest priority with a 🔥 tag when the lead has a <code>score</code> at or above <code>HOT_SCORE</code>. Set <code>LANG</code> to <code>'fr'</code> for French labels. Tested in Node on eight cases: a full French lead with a high score, separate first/last name fields with an invalid email, a too-short phone, an email typed in the name field, private mode, French labels with a long message, a very long name and an empty payload.</p>
+<h2>Step 3: the HTTP Request node</h2><ul>
+<li><strong>Method</strong>: POST; <strong>URL</strong>: <code>https://ntfy.sh/</code> (the root URL: the topic is inside the JSON).</li>
+<li><strong>Send Body</strong>: on; <strong>Body Content Type</strong>: JSON; <strong>Specify Body</strong>: Using JSON; <strong>JSON</strong>: <code>{{ JSON.stringify($json.ntfy) }}</code>.</li>
+<li>Under <em>Settings</em>, turn on <strong>Continue On Fail</strong> (or <em>On Error: Continue</em>) so a notification problem never stops the reply to the lead.</li></ul>
+<p>Sending JSON instead of headers matters: ntfy headers must be plain ASCII, so a title like "Hélène" breaks a header but works fine in JSON.</p>
+<h2>Privacy: what passes through ntfy</h2>
+<p>With the public server, the lead's name, phone, email and message go through ntfy.sh and are kept there for a few hours so your phone can fetch them. If you are not comfortable with that, set <code>PRIVATE_MODE = true</code>: the notification then only says "New lead: Marie" and you open your CRM or <a href="google-sheets-crm-prospects-n8n.html">Google Sheet</a> for the details. The other option is to self-host the ntfy server (it is open source) next to your n8n. The free public server also has daily message limits, which is plenty for lead alerts but not for bulk use.</p>
+<h2>Tips</h2><ul>
+<li>Keep the <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a> first in the workflow: the lead gets an answer in seconds, and the push tells you to call.</li>
+<li>Out of office? Combine it with the <a href="unanswered-lead-escalation-alert-n8n.html">15-minute escalation alert</a> so someone else gets a push when nobody has answered.</li>
+<li>Prefer a chat app? The same Code node logic is used in the <a href="n8n-telegram-hot-lead-alert.html">Telegram</a>, <a href="slack-new-lead-alert-n8n.html">Slack</a> and <a href="discord-new-lead-alert-n8n.html">Discord</a> guides.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

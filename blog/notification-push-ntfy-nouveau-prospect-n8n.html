@@ -1,0 +1,80 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notification push gratuite sur votre téléphone pour chaque nouveau prospect avec ntfy et n8n</title><meta name="description" content="Recevez une notification push pour chaque prospect, sans appli de chat ni clé API : nœud Code n8n testé (boutons Appeler/Écrire, priorité prospect chaud, mode privé) puis HTTP Request vers ntfy."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/notification-push-ntfy-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Notification push gratuite sur votre téléphone pour chaque nouveau prospect avec ntfy et n8n"><meta property="og:description" content="Recevez une notification push pour chaque prospect, sans appli de chat ni clé API : nœud Code n8n testé (boutons Appeler/Écrire, priorité prospect chaud, mode privé) puis HTTP Request vers ntfy."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Notification push gratuite sur votre t\u00e9l\u00e9phone pour chaque nouveau prospect avec ntfy et n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Notification push gratuite sur votre téléphone pour chaque nouveau prospect avec ntfy et n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Les e-mails de nouveaux prospects arrivent sans bruit, et on les voit une heure plus tard. Les alertes Telegram, Slack ou Discord fonctionnent bien, mais tout le monde ne veut pas une appli de chat de plus. <strong>ntfy</strong> est un service de notifications push gratuit et open source : installez l'appli ntfy sur Android ou iPhone, abonnez-vous à un « topic », et tout ce qui est publié sur ce topic s'affiche sur votre téléphone. n8n peut y publier avec un seul nœud HTTP Request, sans compte ni clé API.</p>
+<h2>Le workflow</h2><ol>
+<li>Votre déclencheur de formulaire (un <a href="formulaire-site-reponse-automatique-n8n.html">webhook</a>, <a href="tally-formulaire-reponse-automatique-n8n.html">Tally</a>, <a href="facebook-lead-ads-reponse-automatique-n8n.html">Facebook Lead Ads</a>…), éventuellement après un nœud de <a href="scoring-prospects-n8n-sans-ia.html">scoring</a>.</li>
+<li>Un nœud <strong>Code</strong> qui prépare la notification.</li>
+<li>Un nœud <strong>If</strong> sur <code>{{ $json.notify }}</code>, pour qu'un envoi vide ou bidon ne vous réveille pas.</li>
+<li>Un nœud <strong>HTTP Request</strong> qui l'envoie à ntfy.</li></ol>
+<h2>Étape 1 : choisir un topic secret et s'abonner</h2>
+<p>Sur le serveur public ntfy.sh, les topics n'ont pas de mot de passe : <strong>toute personne qui connaît le nom du topic peut lire les messages</strong>. Prenez un nom long et aléatoire, par exemple <code>prospects-agence-7f3k9q2x</code>, pas « prospects ». Installez l'appli ntfy, touchez +, saisissez le topic et gardez le serveur par défaut <code>https://ntfy.sh</code>.</p>
+<h2>Étape 2 : le nœud Code</h2><p>Ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em>, collez le code, changez <code>TOPIC</code> et mettez <code>LANG = 'fr'</code> pour des libellés en français (« Nouveau prospect », boutons « Appeler » et « Écrire ») :</p>
+<pre><code>// n8n Code node (Run Once for Each Item): build an ntfy push notification for a new lead.
+const TOPIC = &#x27;leads-CHANGE-ME-7f3k9q2x&#x27;; // long random topic: anyone who knows it can read it
+const PRIVATE_MODE = false;              // true = no email/phone/message sent to ntfy
+const HOT_SCORE = 70;                    // score &gt;= this → urgent priority
+const LANG = &#x27;en&#x27;;                       // &#x27;en&#x27; or &#x27;fr&#x27;
+const L = LANG === &#x27;fr&#x27;
+  ? { t: &#x27;Nouveau prospect&#x27;, call: &#x27;Appeler&#x27;, mail: &#x27;Écrire&#x27;, none: &#x27;(pas de message)&#x27;, src: &#x27;Source&#x27; }
+  : { t: &#x27;New lead&#x27;, call: &#x27;Call&#x27;, mail: &#x27;Email&#x27;, none: &#x27;(no message)&#x27;, src: &#x27;Source&#x27; };
+const d = ($json.body &amp;&amp; typeof $json.body === &#x27;object&#x27;) ? $json.body : $json;
+const pick = (...k) =&gt; { for (const x of k) { const v = d[x]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; };
+const clean = s =&gt; s.replace(/[\u0000-\u001f\u007f]+/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim();
+let name = clean(pick(&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;fullName&#x27;, &#x27;nom_complet&#x27;, &#x27;nom&#x27;) || [pick(&#x27;first_name&#x27;, &#x27;firstName&#x27;, &#x27;prenom&#x27;, &#x27;prénom&#x27;), pick(&#x27;last_name&#x27;, &#x27;lastName&#x27;)].join(&#x27; &#x27;));
+if (/@/.test(name)) name = &#x27;&#x27;;
+let email = pick(&#x27;email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;).toLowerCase();
+if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) email = &#x27;&#x27;;
+const digits = pick(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;téléphone&#x27;, &#x27;mobile&#x27;, &#x27;portable&#x27;).replace(/[^\d+]/g, &#x27;&#x27;).replace(/(?!^)\+/g, &#x27;&#x27;);
+const phone = digits.replace(/\D/g, &#x27;&#x27;).length &gt;= 8 &amp;&amp; digits.replace(/\D/g, &#x27;&#x27;).length &lt;= 15 ? digits : &#x27;&#x27;;
+const message = clean(pick(&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;, &#x27;demande&#x27;));
+const source = clean(pick(&#x27;source&#x27;, &#x27;utm_source&#x27;, &#x27;form&#x27;));
+const score = Number(pick(&#x27;score&#x27;, &#x27;leadScore&#x27;));
+const hot = Number.isFinite(score) &amp;&amp; score &gt;= HOT_SCORE;
+const cut = (s, n) =&gt; s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s;
+const first = name.split(&#x27; &#x27;)[0] || &#x27;&#x27;;
+const who = PRIVATE_MODE ? (first || &#x27;?&#x27;) : (name || email || phone || &#x27;?&#x27;);
+const lines = [];
+if (!PRIVATE_MODE) {
+  if (phone) lines.push(&#x27;📞 &#x27; + phone);
+  if (email) lines.push(&#x27;✉️ &#x27; + email);
+  lines.push(message ? cut(message, 300) : L.none);
+}
+if (source) lines.push(L.src + &#x27;: &#x27; + cut(source, 60));
+const actions = [];
+if (!PRIVATE_MODE &amp;&amp; phone) actions.push({ action: &#x27;view&#x27;, label: L.call, url: &#x27;tel:&#x27; + phone, clear: true });
+if (!PRIVATE_MODE &amp;&amp; email) actions.push({ action: &#x27;view&#x27;, label: L.mail, url: &#x27;mailto:&#x27; + email, clear: true });
+const ntfy = {
+  topic: TOPIC,
+  title: cut(L.t + &#x27;: &#x27; + who, 100),
+  message: lines.join(&#x27;\n&#x27;) || L.t,
+  priority: hot ? 5 : 4,
+  tags: hot ? [&#x27;fire&#x27;] : [&#x27;bell&#x27;],
+};
+if (actions.length) ntfy.actions = actions;
+return { json: { ...$json, ntfy, hot, notify: !!(name || email || phone) } };</code></pre>
+<p>Ce qu'il fait : lit les champs avec ou sans enveloppe <code>body</code> et sous les noms courants (name, nom, prenom, email, courriel, telephone, portable, message, demande…) ; construit un titre « Nouveau prospect: Marie Dupont » (sinon l'e-mail ou le téléphone) ; met le téléphone, l'e-mail s'il est valide et les 300 premiers caractères du message sur des lignes séparées ; retire retours à la ligne et caractères de contrôle du texte du prospect ; ajoute des boutons <em>Appeler</em> et <em>Écrire</em> (liens <code>tel:</code> et <code>mailto:</code>) pour répondre depuis la notification ; et passe en priorité maximale avec l'étiquette 🔥 quand le prospect a un <code>score</code> supérieur ou égal à <code>HOT_SCORE</code>. Testé dans Node sur huit cas : prospect français complet avec score élevé, prénom/nom séparés avec e-mail invalide, téléphone trop court, e-mail saisi dans le champ nom, mode privé, libellés français avec message long, nom très long et données vides.</p>
+<h2>Étape 3 : le nœud HTTP Request</h2><ul>
+<li><strong>Method</strong> : POST ; <strong>URL</strong> : <code>https://ntfy.sh/</code> (l'URL racine : le topic est dans le JSON).</li>
+<li><strong>Send Body</strong> : activé ; <strong>Body Content Type</strong> : JSON ; <strong>Specify Body</strong> : Using JSON ; <strong>JSON</strong> : <code>{{ JSON.stringify($json.ntfy) }}</code>.</li>
+<li>Dans <em>Settings</em>, activez <strong>Continue On Fail</strong> (ou <em>On Error : Continue</em>) pour qu'un souci de notification n'empêche jamais la réponse au prospect.</li></ul>
+<p>Envoyer du JSON plutôt que des en-têtes compte : les en-têtes ntfy doivent être en ASCII, donc un titre « Hélène » casse un en-tête mais passe sans problème en JSON.</p>
+<h2>Confidentialité : ce qui passe par ntfy</h2>
+<p>Avec le serveur public, le nom, le téléphone, l'e-mail et le message du prospect transitent par ntfy.sh et y restent quelques heures, le temps que votre téléphone les récupère. Si cela vous gêne (RGPD), mettez <code>PRIVATE_MODE = true</code> : la notification dit seulement « Nouveau prospect: Marie » et vous ouvrez votre CRM ou votre <a href="google-sheets-crm-prospects-n8n.html">Google Sheet</a> pour le détail. L'autre option est d'héberger vous-même le serveur ntfy (open source) à côté de n8n. Le serveur public gratuit a aussi des limites de messages par jour : largement assez pour des alertes prospects, pas pour de l'envoi en masse.</p>
+<h2>Conseils</h2><ul>
+<li>Gardez la <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique immédiate</a> en premier : le prospect a une réponse en quelques secondes, et la notification vous dit d'appeler.</li>
+<li>Absent ? Combinez avec l'<a href="alerte-prospect-sans-reponse-15-minutes-n8n.html">alerte d'escalade à 15 minutes</a> pour qu'un collègue soit prévenu si personne n'a répondu.</li>
+<li>Vous préférez une appli de chat ? Voir les guides <a href="alerte-telegram-prospect-chaud-n8n.html">Telegram</a>, <a href="alerte-slack-nouveau-prospect-n8n.html">Slack</a> et <a href="alerte-discord-nouveau-prospect-n8n.html">Discord</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
