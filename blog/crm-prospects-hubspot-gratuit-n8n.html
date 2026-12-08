@@ -1,0 +1,76 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Envoyer chaque nouveau prospect dans le CRM gratuit HubSpot avec n8n (sans doublon)</title><meta name="description" content="Chaque prospect du formulaire arrive dans HubSpot à la seconde : nœud Code n8n testé (nom, e-mail, téléphone, domaine d&#x27;entreprise), puis Create or Update par e-mail."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/crm-prospects-hubspot-gratuit-n8n.html">
+<meta property="og:title" content="Envoyer chaque nouveau prospect dans le CRM gratuit HubSpot avec n8n (sans doublon)"><meta property="og:description" content="Chaque prospect du formulaire arrive dans HubSpot à la seconde : nœud Code n8n testé (nom, e-mail, téléphone, domaine d&#x27;entreprise), puis Create or Update par e-mail."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Envoyer chaque nouveau prospect dans le CRM gratuit HubSpot avec n8n (sans doublon)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Envoyer chaque nouveau prospect dans le CRM gratuit HubSpot avec n8n (sans doublon)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Le CRM gratuit de HubSpot est très utilisé pour gérer ses prospects : fiches contact, historique, étapes de vente et application mobile, sans frais. Mais les prospects venant du formulaire du site, des publicités Facebook ou d'une landing page finissent souvent dans une boîte mail. Avec n8n, chaque nouveau prospect arrive dans HubSpot à la seconde, propre, sans doublon, et marqué comme nouveau lead.</p>
+<h2>Le workflow</h2><ol>
+<li>Votre déclencheur de formulaire (<a href="formulaire-site-reponse-automatique-n8n.html">webhook</a>, <a href="tally-formulaire-reponse-automatique-n8n.html">Tally</a>, <a href="facebook-lead-ads-reponse-automatique-n8n.html">Facebook Lead Ads</a>…).</li>
+<li>Un nœud <strong>Code</strong> qui nettoie le prospect et prépare les propriétés HubSpot.</li>
+<li>Un nœud <strong>If</strong> sur <code>{{ $json.ok }}</code> : HubSpot identifie les contacts par e-mail, donc les prospects sans e-mail valide partent dans une autre branche (un tableau ou une alerte).</li>
+<li>Un nœud <strong>HubSpot</strong> : ressource <em>Contact</em>, opération <em>Create or Update</em>.</li></ol>
+<h2>Le nœud Code</h2><p>Ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em> et collez :</p>
+<pre><code>const b = $json.body || $json;
+const get = (...keys) =&gt; {
+  for (const k of keys) {
+    const v = b[k];
+    if (v != null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).replace(/\s+/g, &#x27; &#x27;).trim();
+  }
+  return &#x27;&#x27;;
+};
+const cap = (w) =&gt; w.split(&#x27;-&#x27;).map(p =&gt; p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : p).join(&#x27;-&#x27;);
+let first = get(&#x27;firstname&#x27;, &#x27;first_name&#x27;, &#x27;prenom&#x27;, &#x27;prénom&#x27;);
+let last = get(&#x27;lastname&#x27;, &#x27;last_name&#x27;, &#x27;nom_de_famille&#x27;);
+const full = get(&#x27;name&#x27;, &#x27;nom&#x27;, &#x27;full_name&#x27;);
+if (!first &amp;&amp; !last &amp;&amp; full &amp;&amp; !full.includes(&#x27;@&#x27;)) {
+  const parts = full.split(&#x27; &#x27;);
+  first = parts.shift();
+  last = parts.join(&#x27; &#x27;);
+}
+if (first === first.toUpperCase() || first === first.toLowerCase()) first = first.split(&#x27; &#x27;).map(cap).join(&#x27; &#x27;);
+if (last === last.toUpperCase() || last === last.toLowerCase()) last = last.split(&#x27; &#x27;).map(cap).join(&#x27; &#x27;);
+const email = get(&#x27;email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;).toLowerCase();
+const valid = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email);
+let phone = get(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;téléphone&#x27;).replace(/[^\d+]/g, &#x27;&#x27;);
+if (phone.replace(/\D/g, &#x27;&#x27;).length &lt; 6) phone = &#x27;&#x27;;
+const free = /^(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|aol|proton|protonmail|gmx|orange|free|sfr|laposte|wanadoo)\./i;
+const domain = valid ? email.split(&#x27;@&#x27;)[1] : &#x27;&#x27;;
+const website = domain &amp;&amp; !free.test(domain) ? domain : &#x27;&#x27;;
+const message = get(&#x27;message&#x27;, &#x27;besoin&#x27;, &#x27;details&#x27;).slice(0, 5000);
+const source = get(&#x27;source&#x27;, &#x27;utm_source&#x27;);
+return { json: {
+  ok: valid,
+  email,
+  properties: {
+    firstname: first,
+    lastname: last,
+    phone,
+    website,
+    lifecyclestage: &#x27;lead&#x27;,
+    hs_lead_status: &#x27;NEW&#x27;
+  },
+  note: [source ? &#x27;Source: &#x27; + source : &#x27;&#x27;, message].filter(Boolean).join(&#x27;\n\n&#x27;)
+} };</code></pre>
+<p>Ce qu'il fait : lit les champs avec ou sans enveloppe <code>body</code>, sous les noms courants en français et en anglais (<code>nom</code>, <code>prenom</code>, <code>telephone</code>…) ; sépare un nom complet en prénom et nom (seulement s'il n'y a pas de champs séparés, et jamais quand le « nom » est une adresse e-mail) ; corrige les noms tout en MAJUSCULES ou tout en minuscules, et garde tels quels ceux saisis avec des majuscules mixtes ; met l'e-mail en minuscules et le vérifie ; retire espaces et points du téléphone et ignore les numéros trop courts ; remplit <code>website</code> avec le domaine de l'e-mail sauf messagerie gratuite (Gmail, Outlook, Orange, Free, SFR…), ce qui aide HubSpot à rattacher le contact à une entreprise ; met l'étape du cycle de vie à <code>lead</code> et le statut à <code>NEW</code> ; et prépare une note avec la source et le message. Testé sous Node sur six cas : prospect français en casse mixte, champs prénom/nom séparés, e-mail invalide, nom qui est un e-mail, nom composé en majuscules avec long message, et requête vide.</p>
+<h2>Le nœud HubSpot</h2><ul>
+<li><strong>Identifiants</strong> : dans HubSpot, créez une application privée (Paramètres → Intégrations → Applications privées) avec les droits de lecture et d'écriture sur les contacts, puis collez son jeton d'accès dans un identifiant n8n HubSpot de type <em>App Token</em>. OAuth2 fonctionne aussi.</li>
+<li><strong>Email</strong> : <code>{{ $json.email }}</code>. <em>Create or Update</em> retrouve le contact par son e-mail : un prospect qui revient met à jour sa fiche au lieu d'en créer une deuxième.</li>
+<li><strong>Additional Fields</strong> : First Name <code>{{ $json.properties.firstname }}</code>, Last Name <code>{{ $json.properties.lastname }}</code>, Phone Number <code>{{ $json.properties.phone }}</code>, Website URL <code>{{ $json.properties.website }}</code>, Lifecycle Stage = Lead, Lead Status = New.</li></ul>
+<p>Attention aux mises à jour : si un contact qui revient est déjà client, le repasser en « Lead » n'est pas forcément souhaitable. Par défaut HubSpot ne fait pas reculer l'étape du cycle de vie, mais vérifiez vos paramètres, ou ne renseignez ces deux champs que pour les nouveaux contacts.</p>
+<h2>Garder le message</h2><p>Le champ <code>note</code> contient la source et le message du prospect. Ajoutez-le en note sur l'historique du contact (le nœud HubSpot propose une ressource Engagement), ou enregistrez-le simplement dans une propriété personnalisée, par exemple « Dernier message formulaire ».</p>
+<h2>Avant le CRM</h2><ul>
+<li>Repérez les fautes de frappe avec la <a href="verifier-email-prospect-fautes-frappe-n8n.html">vérification d'e-mail</a>, et stockez les numéros au format international avec la <a href="normaliser-numeros-telephone-prospects-n8n.html">normalisation des téléphones</a>.</li>
+<li>Sachez d'où viennent vos prospects grâce au <a href="suivre-source-prospects-utm-google-sheets-n8n.html">suivi de la source UTM</a> : passez-la dans <code>source</code>.</li>
+<li>Vous préférez un outil type tableur ? Voir les versions <a href="crm-prospects-airtable-n8n.html">Airtable</a> et <a href="crm-prospects-notion-n8n.html">Notion</a>.</li>
+<li>Le CRM enregistre le prospect, il ne lui répond pas. Envoyez une réponse immédiate dans le même workflow, avant l'étape HubSpot.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
