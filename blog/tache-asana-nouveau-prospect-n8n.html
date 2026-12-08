@@ -1,0 +1,72 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Créer une tâche Asana pour chaque nouveau prospect avec n8n (notes + échéance de rappel)</title><meta name="description" content="Transformez chaque prospect du formulaire en tâche Asana avec n8n : jeton d&#x27;accès personnel gratuit, nœud Code testé (notes en texte brut, préfixe HOT selon le score, échéance 1 h / 24 h avec fuseau horaire), réglages du nœud Asana."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/tache-asana-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Créer une tâche Asana pour chaque nouveau prospect avec n8n (notes + échéance de rappel)"><meta property="og:description" content="Transformez chaque prospect du formulaire en tâche Asana avec n8n : jeton d&#x27;accès personnel gratuit, nœud Code testé (notes en texte brut, préfixe HOT selon le score, échéance 1 h / 24 h avec fuseau horaire), réglages du nœud Asana."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Cr\u00e9er une t\u00e2che Asana pour chaque nouveau prospect avec n8n (notes + \u00e9ch\u00e9ance de rappel)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Créer une tâche Asana pour chaque nouveau prospect avec n8n (notes + échéance de rappel)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si votre équipe suit son travail dans Asana, les nouveaux prospects doivent y arriver sous forme de tâches : une par prospect, assignée à la personne de permanence, avec l'échéance du rappel. n8n peut créer cette tâche dès l'envoi du formulaire, pour qu'aucun prospect ne reste oublié dans une boîte mail.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un nœud <strong>Webhook</strong> n8n (ou au déclencheur déjà en place).</li><li>Un nœud <strong>Code</strong> prépare le nom de la tâche, des notes en texte brut et une échéance.</li><li>Le nœud <strong>Asana</strong> intégré crée la tâche dans votre projet <em>Prospects</em>.</li></ol>
+<h2>Étape 1 : connecter Asana à n8n</h2><ol><li>Dans Asana, ouvrez la console développeur (menu du profil → <strong>Settings</strong> → <strong>Apps</strong> → applications développeur) et créez un <strong>jeton d'accès personnel</strong>.</li><li>Dans n8n, ajoutez un nœud <strong>Asana</strong>, créez un identifiant de type <em>Asana API</em> et collez le jeton. OAuth2 est aussi proposé.</li><li>Gardez le jeton privé : il agit en votre nom.</li></ol><p>Les jetons personnels fonctionnent avec l'offre gratuite d'Asana. Les libellés des menus changent parfois ; s'ils diffèrent, cherchez « personal access token » dans l'aide Asana.</p>
+<h2>Étape 2 : préparer la tâche</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// Builds an Asana task (name, plain-text notes, due date) for one lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+const TIMEZONE_OFFSET_HOURS = 1; // your team&#x27;s UTC offset, used for the date-only due_on
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function asanaTask(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const email = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 1000);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+
+  const t = Date.parse(j.received_at);
+  const received = Number.isFinite(t) ? new Date(t) : new Date();
+  // Follow-up deadline: 1 hour for hot leads, 24 hours otherwise.
+  const due = new Date(received.getTime() + (hot ? 1 : 24) * 3600 * 1000);
+  // due_on is a calendar date (YYYY-MM-DD) in your local time.
+  const dueOn = new Date(due.getTime() + TIMEZONE_OFFSET_HOURS * 3600 * 1000).toISOString().slice(0, 10);
+
+  const lines = [];
+  if (email) lines.push(&#x27;Email: &#x27; + email);
+  if (phone) lines.push(&#x27;Phone: &#x27; + phone);
+  lines.push(&#x27;Source: &#x27; + source);
+  if (hasScore) lines.push(&#x27;Score: &#x27; + score);
+  lines.push(&#x27;Received: &#x27; + received.toISOString());
+  if (message) lines.push(&#x27;&#x27;, &#x27;Message:&#x27;, message);
+
+  return {
+    taskName: (hot ? &#x27;HOT – &#x27; : &#x27;&#x27;) + cut(name, 100) + (email ? &#x27; – &#x27; + email : &#x27;&#x27;),
+    notes: lines.join(&#x27;\n&#x27;),
+    dueOn,
+    dueAt: due.toISOString(),
+    hot,
+  };
+}
+
+return { json: asanaTask($json) };</code></pre>
+<p>Il lit les noms de champs courants en français et en anglais (<code>nom</code>, <code>name</code>, <code>full_name</code>, <code>prenom</code>/<code>first_name</code> + <code>last_name</code>, <code>email</code>, <code>tel</code>/<code>phone</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>, <code>score</code>, <code>received_at</code>). Il renvoie :</p><ul><li><code>taskName</code> : nom et e-mail, précédés de <em>HOT</em> si le <code>score</code> vaut 70 ou plus.</li><li><code>notes</code> : e-mail, téléphone, source, score, heure de réception et message, en texte brut.</li><li><code>dueOn</code> : la date de rappel (<code>AAAA-MM-JJ</code>), calculée à 1 heure après le prospect s'il est chaud, 24 heures sinon. Réglez <code>TIMEZONE_OFFSET_HOURS</code> sur votre décalage UTC (1 en hiver en France, 2 en été) pour qu'un prospect du soir tombe le bon jour.</li><li><code>dueAt</code> : l'échéance exacte en heure ISO, si vous préférez appeler l'API Asana vous-même avec <em>HTTP Request</em> et son champ <code>due_at</code>.</li></ul><p>Les caractères de contrôle sont supprimés, les noms coupés à 100 caractères et les messages à 1 000. Testé dans Node sur cinq cas (prospect chaud complet, nom français en deux champs avec score bas, prospect tard le soir et message de 1 500 caractères, prospect vide, score et date invalides, nom très long). Pas encore testé sur un vrai espace Asana.</p>
+<p>Besoin d'un score ? Ajoutez d'abord le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects à base de règles</a>.</p>
+<h2>Étape 3 : créer la tâche</h2><p>Dans le nœud <strong>Asana</strong>, choisissez <em>Resource : Task</em>, <em>Operation : Create</em>, sélectionnez votre <strong>Workspace</strong>, puis :</p><ul><li><strong>Name</strong> : <code>{{ $json.taskName }}</code></li><li><em>Additional Fields</em> → <strong>Notes</strong> : <code>{{ $json.notes }}</code></li><li><em>Additional Fields</em> → <strong>Due On</strong> : <code>{{ $json.dueOn }}</code></li><li><em>Additional Fields</em> → <strong>Projects</strong> : votre projet <em>Prospects</em> (sans projet, la tâche n'apparaît que dans « Mes tâches » de la personne assignée).</li><li>En option : <strong>Assignee</strong>, la personne de permanence.</li></ul><p>Lancez un test : la tâche doit apparaître dans le projet avec son échéance.</p>
+<h2>Bon à savoir</h2><ul><li>Envoyez la réponse instantanée au prospect <em>avant</em> de créer la tâche, pour qu'un souci Asana ne retarde jamais le client.</li><li>Filtrez d'abord le spam : <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam du formulaire</a>.</li><li>Asana limite le nombre d'appels API par minute. Le trafic normal d'un formulaire en est très loin ; pour un import CSV, utilisez <em>Loop Over Items</em> avec un court <em>Wait</em>.</li><li>Ne mettez dans la tâche que ce dont l'équipe a besoin (RGPD).</li><li>Autres outils : <a href="tache-clickup-nouveau-prospect-n8n.html">tâche ClickUp par prospect</a>, <a href="carte-trello-nouveau-prospect-n8n.html">carte Trello par prospect</a>, <a href="alerte-slack-nouveau-prospect-n8n.html">alerte Slack</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
