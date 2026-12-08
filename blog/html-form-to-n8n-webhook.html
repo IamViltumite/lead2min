@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send a plain HTML form to an n8n webhook (CORS, spam, double clicks)</title><meta name="description" content="Collect leads with your own HTML form and n8n, no form builder: webhook and CORS settings, a honeypot, and a tested script that avoids preflight errors and double submissions."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/html-form-to-n8n-webhook.html">
+<meta property="og:title" content="Send a plain HTML form to an n8n webhook (CORS, spam, double clicks)"><meta property="og:description" content="Collect leads with your own HTML form and n8n, no form builder: webhook and CORS settings, a honeypot, and a tested script that avoids preflight errors and double submissions."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Send a plain HTML form to an n8n webhook (CORS, spam, double clicks)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Send a plain HTML form to an n8n webhook (CORS, spam, double clicks)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>You do not need a form builder to collect leads. A plain HTML form on your own site can send each lead straight to an n8n <strong>Webhook</strong>, which then replies to the lead, saves them and alerts your team. It is free, you own the data, and there is no form-builder plan to outgrow. The only tricky parts are CORS, spam and double clicks. This guide covers all three.</p>
+<h2>Step 1: the n8n Webhook</h2><ol><li>Add a <strong>Webhook</strong> node: method <code>POST</code>, path <code>lead</code>.</li><li>Under <em>Options</em>, set <em>Allowed Origins (CORS)</em> to your site, for example <code>https://www.yoursite.com</code>, instead of <code>*</code>.</li><li>Leave <em>Respond</em> on <em>Immediately</em> so the visitor gets an answer at once, even if the rest of the workflow takes a few seconds.</li><li>Activate the workflow and copy the <strong>Production URL</strong> (not the test URL, which only works while you click "Listen").</li></ol>
+<p>The form fields arrive in <code>$json.body</code>, for example <code>$json.body.email</code>.</p>
+<h2>Step 2: the HTML form</h2><p>Paste this where you want the form and replace the <code>action</code> with your production URL:</p>
+<pre><code>&lt;form id=&quot;lead-form&quot; action=&quot;https://YOUR-N8N/webhook/lead&quot; method=&quot;POST&quot;&gt;
+  &lt;input name=&quot;name&quot; placeholder=&quot;Name&quot; required&gt;
+  &lt;input name=&quot;email&quot; type=&quot;email&quot; placeholder=&quot;Email&quot; required&gt;
+  &lt;input name=&quot;phone&quot; placeholder=&quot;Phone&quot;&gt;
+  &lt;textarea name=&quot;message&quot; placeholder=&quot;Message&quot;&gt;&lt;/textarea&gt;
+  &lt;input name=&quot;website&quot; tabindex=&quot;-1&quot; autocomplete=&quot;off&quot; aria-hidden=&quot;true&quot;
+         style=&quot;position:absolute;left:-9999px&quot;&gt;
+  &lt;button type=&quot;submit&quot;&gt;Send&lt;/button&gt;
+  &lt;p id=&quot;lead-status&quot; role=&quot;status&quot;&gt;&lt;/p&gt;
+&lt;/form&gt;</code></pre>
+<p>The hidden <code>website</code> field is a honeypot: people never see it, many bots fill it in. If JavaScript is off, the browser still posts the form directly to n8n, so no lead is lost.</p>
+<h2>Step 3: the script</h2><p>Add this just before <code>&lt;/body&gt;</code>:</p>
+<pre><code>(function () {
+  var form = document.getElementById(&#x27;lead-form&#x27;);
+  var status = document.getElementById(&#x27;lead-status&#x27;);
+  form.addEventListener(&#x27;submit&#x27;, function (e) {
+    e.preventDefault();
+    var data = new FormData(form);
+    if (data.get(&#x27;website&#x27;)) { status.textContent = &#x27;Thanks!&#x27;; form.reset(); return; } // honeypot: bots fill it
+    var email = String(data.get(&#x27;email&#x27;) || &#x27;&#x27;).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { status.textContent = &#x27;Please check your email address.&#x27;; return; }
+    data.delete(&#x27;website&#x27;);
+    data.append(&#x27;page&#x27;, location.href);
+    data.append(&#x27;sent_at&#x27;, new Date().toISOString());
+    var btn = form.querySelector(&#x27;button[type=submit]&#x27;);
+    btn.disabled = true; // stops double clicks = double replies
+    status.textContent = &#x27;Sending...&#x27;;
+    fetch(form.action, { method: &#x27;POST&#x27;, body: new URLSearchParams(data) }) // simple request: no CORS preflight
+      .then(function (r) {
+        if (!r.ok) throw new Error(&#x27;HTTP &#x27; + r.status);
+        status.textContent = &#x27;Thanks! Check your inbox in a minute.&#x27;;
+        form.reset();
+      })
+      .catch(function () { status.textContent = &#x27;Sorry, that did not go through. Please email us instead.&#x27;; })
+      .then(function () { btn.disabled = false; });
+  });
+})();</code></pre>
+<p>What it does:</p><ul><li>Sends the fields as <code>URLSearchParams</code>. That is a CORS "simple request", so the browser skips the preflight <code>OPTIONS</code> call that often fails with webhooks.</li><li>Drops honeypot hits silently (the bot sees "Thanks!", nothing is sent).</li><li>Checks the email format before sending.</li><li>Adds the page URL and the time, handy for <a href="track-lead-source-utm-google-sheets-n8n.html">tracking lead sources</a>.</li><li>Disables the button while sending, so a double click does not trigger two auto-replies.</li><li>Shows a clear message on success, and a fallback message if n8n is down or returns an error.</li></ul>
+<p>Tested in Node with a mocked browser on five cases: a normal lead, a honeypot hit, an invalid email, an HTTP 500 and a network failure.</p>
+<h2>Step 4: what to do with the lead</h2><p>After the Webhook, plug in the usual steps: an <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a>, a <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets CRM</a> and a team alert on <a href="slack-new-lead-alert-n8n.html">Slack</a> or <a href="n8n-telegram-hot-lead-alert.html">Telegram</a>.</p>
+<h2>Good to know</h2><ul><li>The webhook URL is public by nature. Add the checks from <a href="secure-n8n-form-webhook.html">securing an n8n form webhook</a> and <a href="block-contact-form-spam-n8n.html">blocking form spam</a>.</li><li>If n8n still blocks the browser, check that the origin in <em>Allowed Origins</em> matches exactly, including <code>https://</code> and <code>www</code>, with no trailing slash.</li><li>Your n8n must be reachable over HTTPS, or the browser will refuse to post from an HTTPS page.</li><li>Add a short privacy note under the form saying what you do with the data.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

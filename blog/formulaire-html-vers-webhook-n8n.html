@@ -1,0 +1,61 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Envoyer un formulaire HTML vers un webhook n8n (CORS, spam, doubles clics)</title><meta name="description" content="Collectez vos prospects avec votre propre formulaire HTML et n8n, sans outil de formulaires : réglages Webhook et CORS, pot de miel et script testé contre les erreurs CORS et les doubles envois."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/formulaire-html-vers-webhook-n8n.html">
+<meta property="og:title" content="Envoyer un formulaire HTML vers un webhook n8n (CORS, spam, doubles clics)"><meta property="og:description" content="Collectez vos prospects avec votre propre formulaire HTML et n8n, sans outil de formulaires : réglages Webhook et CORS, pot de miel et script testé contre les erreurs CORS et les doubles envois."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Envoyer un formulaire HTML vers un webhook n8n (CORS, spam, doubles clics)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Envoyer un formulaire HTML vers un webhook n8n (CORS, spam, doubles clics)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Pas besoin d'un outil de formulaires pour collecter des prospects. Un simple formulaire HTML sur votre site peut envoyer chaque prospect directement à un <strong>Webhook</strong> n8n, qui lui répond, l'enregistre et prévient l'équipe. C'est gratuit, vous gardez la main sur les données et il n'y a pas d'abonnement à dépasser. Les seuls pièges : le CORS, le spam et les doubles clics. Ce guide traite les trois.</p>
+<h2>Étape 1 : le Webhook n8n</h2><ol><li>Ajoutez un nœud <strong>Webhook</strong> : méthode <code>POST</code>, chemin <code>lead</code>.</li><li>Dans <em>Options</em>, réglez <em>Allowed Origins (CORS)</em> sur votre site, par exemple <code>https://www.votresite.fr</code>, plutôt que <code>*</code>.</li><li>Laissez <em>Respond</em> sur <em>Immediately</em> pour que le visiteur ait une réponse tout de suite, même si la suite du workflow prend quelques secondes.</li><li>Activez le workflow et copiez l'<strong>URL de production</strong> (pas l'URL de test, qui ne marche que pendant l'écoute).</li></ol>
+<p>Les champs arrivent dans <code>$json.body</code>, par exemple <code>$json.body.email</code>.</p>
+<h2>Étape 2 : le formulaire HTML</h2><p>Collez ceci à l'endroit voulu et remplacez <code>action</code> par votre URL de production (traduisez les <code>placeholder</code>) :</p>
+<pre><code>&lt;form id=&quot;lead-form&quot; action=&quot;https://YOUR-N8N/webhook/lead&quot; method=&quot;POST&quot;&gt;
+  &lt;input name=&quot;name&quot; placeholder=&quot;Name&quot; required&gt;
+  &lt;input name=&quot;email&quot; type=&quot;email&quot; placeholder=&quot;Email&quot; required&gt;
+  &lt;input name=&quot;phone&quot; placeholder=&quot;Phone&quot;&gt;
+  &lt;textarea name=&quot;message&quot; placeholder=&quot;Message&quot;&gt;&lt;/textarea&gt;
+  &lt;input name=&quot;website&quot; tabindex=&quot;-1&quot; autocomplete=&quot;off&quot; aria-hidden=&quot;true&quot;
+         style=&quot;position:absolute;left:-9999px&quot;&gt;
+  &lt;button type=&quot;submit&quot;&gt;Send&lt;/button&gt;
+  &lt;p id=&quot;lead-status&quot; role=&quot;status&quot;&gt;&lt;/p&gt;
+&lt;/form&gt;</code></pre>
+<p>Le champ caché <code>website</code> est un pot de miel : un humain ne le voit pas, beaucoup de robots le remplissent. Si JavaScript est désactivé, le navigateur envoie quand même le formulaire directement à n8n : aucun prospect perdu.</p>
+<h2>Étape 3 : le script</h2><p>Ajoutez ceci juste avant <code>&lt;/body&gt;</code>, puis traduisez les messages entre guillemets (« Thanks! » → « Merci ! », etc.) :</p>
+<pre><code>(function () {
+  var form = document.getElementById(&#x27;lead-form&#x27;);
+  var status = document.getElementById(&#x27;lead-status&#x27;);
+  form.addEventListener(&#x27;submit&#x27;, function (e) {
+    e.preventDefault();
+    var data = new FormData(form);
+    if (data.get(&#x27;website&#x27;)) { status.textContent = &#x27;Thanks!&#x27;; form.reset(); return; } // honeypot: bots fill it
+    var email = String(data.get(&#x27;email&#x27;) || &#x27;&#x27;).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { status.textContent = &#x27;Please check your email address.&#x27;; return; }
+    data.delete(&#x27;website&#x27;);
+    data.append(&#x27;page&#x27;, location.href);
+    data.append(&#x27;sent_at&#x27;, new Date().toISOString());
+    var btn = form.querySelector(&#x27;button[type=submit]&#x27;);
+    btn.disabled = true; // stops double clicks = double replies
+    status.textContent = &#x27;Sending...&#x27;;
+    fetch(form.action, { method: &#x27;POST&#x27;, body: new URLSearchParams(data) }) // simple request: no CORS preflight
+      .then(function (r) {
+        if (!r.ok) throw new Error(&#x27;HTTP &#x27; + r.status);
+        status.textContent = &#x27;Thanks! Check your inbox in a minute.&#x27;;
+        form.reset();
+      })
+      .catch(function () { status.textContent = &#x27;Sorry, that did not go through. Please email us instead.&#x27;; })
+      .then(function () { btn.disabled = false; });
+  });
+})();</code></pre>
+<p>Ce qu'il fait :</p><ul><li>Envoie les champs en <code>URLSearchParams</code>. C'est une « requête simple » au sens CORS : le navigateur saute l'appel <code>OPTIONS</code> préalable, qui échoue souvent avec les webhooks.</li><li>Ignore en silence les robots pris au pot de miel (ils voient « Thanks! », rien n'est envoyé).</li><li>Vérifie le format de l'e-mail avant l'envoi.</li><li>Ajoute l'URL de la page et l'heure, utiles pour <a href="suivre-source-prospects-utm-google-sheets-n8n.html">suivre la source des prospects</a>.</li><li>Désactive le bouton pendant l'envoi : un double clic ne déclenche pas deux réponses automatiques.</li><li>Affiche un message clair en cas de succès, et un message de secours si n8n est indisponible ou renvoie une erreur.</li></ul>
+<p>Testé sous Node avec un navigateur simulé sur cinq cas : prospect normal, robot pris au pot de miel, e-mail invalide, erreur HTTP 500 et panne réseau.</p>
+<h2>Étape 4 : traiter le prospect</h2><p>Après le Webhook, branchez les étapes habituelles : une <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a>, un <a href="google-sheets-crm-prospects-n8n.html">CRM Google Sheets</a> et une alerte d'équipe sur <a href="alerte-slack-nouveau-prospect-n8n.html">Slack</a> ou <a href="alerte-telegram-prospect-chaud-n8n.html">Telegram</a>.</p>
+<h2>Bon à savoir</h2><ul><li>L'URL du webhook est publique par nature. Ajoutez les contrôles de <a href="securiser-webhook-formulaire-n8n.html">sécuriser le webhook du formulaire</a> et <a href="bloquer-spam-formulaire-contact-n8n.html">bloquer le spam</a>.</li><li>Si n8n bloque encore le navigateur, vérifiez que l'origine dans <em>Allowed Origins</em> est exactement la bonne, avec <code>https://</code> et <code>www</code>, sans barre finale.</li><li>Votre n8n doit être accessible en HTTPS, sinon le navigateur refusera l'envoi depuis une page HTTPS.</li><li>Ajoutez sous le formulaire une courte mention RGPD indiquant l'usage des données.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
