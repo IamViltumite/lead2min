@@ -1,0 +1,75 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Airtable comme CRM de prospects avec n8n, sans doublons (formulaire → upsert Airtable)</title><meta name="description" content="Envoyez chaque prospect de formulaire dans Airtable avec n8n : un nœud Code testé construit les requêtes API, fait un upsert sur l&#x27;Email pour éviter les doublons, garde votre statut et envoie 10 lignes par appel."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/crm-prospects-airtable-n8n.html">
+<meta property="og:title" content="Airtable comme CRM de prospects avec n8n, sans doublons (formulaire → upsert Airtable)"><meta property="og:description" content="Envoyez chaque prospect de formulaire dans Airtable avec n8n : un nœud Code testé construit les requêtes API, fait un upsert sur l&#x27;Email pour éviter les doublons, garde votre statut et envoie 10 lignes par appel."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Airtable comme CRM de prospects avec n8n, sans doublons (formulaire \u2192 upsert Airtable)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Airtable comme CRM de prospects avec n8n, sans doublons (formulaire → upsert Airtable)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Le plan gratuit d'Airtable suffit pour un petit CRM de prospects : une ligne par contact, une vue Kanban groupée par Statut, des filtres « à rappeler aujourd'hui ». C'est l'entrée des formulaires qui coince en général : la même personne remplit deux fois et vous avez deux lignes, un email invalide fait échouer l'enregistrement, ou une nouvelle source casse une sélection unique. Ce guide utilise un nœud Code qui construit exactement les requêtes de l'API Airtable, avec un <strong>upsert sur l'Email</strong> : un prospect qui revient met à jour sa ligne au lieu d'en créer une deuxième.</p>
+<h2>1. Préparer la table Airtable</h2>
+<p>Créez une table <code>Leads</code> avec ces champs (les noms se changent dans le code) :</p><ul>
+<li><code>Name</code> : champ principal, texte sur une ligne</li><li><code>Email</code> : E-mail</li><li><code>Phone</code> : Numéro de téléphone</li>
+<li><code>Source</code> : Sélection unique</li><li><code>Status</code> : Sélection unique (New, À rappeler, Gagné, Perdu…)</li>
+<li><code>Message</code> : Texte long</li><li><code>Received</code> : Date avec heure</li></ul>
+<p>Créez ensuite un jeton d'accès personnel sur airtable.com/create/tokens avec les droits <code>data.records:read</code> et <code>data.records:write</code>, limité à cette base, et collez-le dans un identifiant n8n <strong>Airtable Personal Access Token API</strong>. L'identifiant de la base est la partie de l'URL qui commence par <code>app</code>.</p>
+<h2>2. Le nœud Code</h2>
+<p>Placez-le juste après votre Webhook ou déclencheur de formulaire, laissez-le en <em>Run Once for All Items</em> et collez :</p>
+<pre><code>// Build Airtable API requests from form leads. Field names = columns of your Airtable table.
+const AT_FIELDS = { name: &#x27;Name&#x27;, email: &#x27;Email&#x27;, phone: &#x27;Phone&#x27;, source: &#x27;Source&#x27;, status: &#x27;Status&#x27;, message: &#x27;Message&#x27;, received: &#x27;Received&#x27; };
+function pick(o, keys) { for (const k of keys) { const v = o[k]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; }
+function leadToFields(lead, now, F) {
+  const name = pick(lead, [&#x27;name&#x27;, &#x27;fullName&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) || [pick(lead, [&#x27;firstName&#x27;, &#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(lead, [&#x27;lastName&#x27;, &#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;);
+  let email = pick(lead, [&#x27;email&#x27;, &#x27;Email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) email = &#x27;&#x27;;
+  const phone = pick(lead, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;mobile&#x27;]).replace(/[^\d+()\s.-]/g, &#x27;&#x27;).trim();
+  const source = pick(lead, [&#x27;source&#x27;, &#x27;utm_source&#x27;, &#x27;form&#x27;]).slice(0, 100) || &#x27;Website&#x27;;
+  const message = pick(lead, [&#x27;message&#x27;, &#x27;comments&#x27;, &#x27;details&#x27;, &#x27;msg&#x27;]).replace(/\r\n/g, &#x27;\n&#x27;).slice(0, 100000); // long text limit
+  const f = {};
+  f[F.name] = name || email || phone || &#x27;New lead&#x27;;
+  if (email) f[F.email] = email;   // omit instead of sending an invalid value
+  if (phone) f[F.phone] = phone;
+  f[F.source] = source;
+  if (message) f[F.message] = message;
+  f[F.received] = new Date(now).toISOString();
+  return { fields: f, email };
+}
+// Returns [{ method, body }]: PATCH upsert (merge on Email) for leads with an email, POST create for the rest. Max 10 records per request.
+function buildAirtableRequests(leads, now, opts) {
+  opts = opts || {}; const F = Object.assign({}, AT_FIELDS, opts.fields || {});
+  const byEmail = new Map(), noEmail = [];
+  for (const lead of leads) {
+    const r = leadToFields(lead || {}, now, F);
+    if (r.email &amp;&amp; opts.upsert !== false) byEmail.set(r.email, Object.assign(byEmail.get(r.email) || {}, r.fields)); // same email twice in one run → one record, latest values win
+    else { r.fields[F.status] = opts.status || &#x27;New&#x27;; noEmail.push({ fields: r.fields }); }
+  }
+  const out = [], chunk = (arr, fn) =&gt; { for (let i = 0; i &lt; arr.length; i += 10) out.push(fn(arr.slice(i, i + 10))); };
+  chunk([...byEmail.values()].map(fields =&gt; ({ fields })), records =&gt; ({ method: &#x27;PATCH&#x27;, body: { performUpsert: { fieldsToMergeOn: [F.email] }, records, typecast: true } }));
+  chunk(noEmail, records =&gt; ({ method: &#x27;POST&#x27;, body: { records, typecast: true } }));
+  return out;
+}
+
+// --- n8n glue ---
+return buildAirtableRequests($input.all().map(i =&gt; i.json.body || i.json), Date.now()).map(r =&gt; ({ json: r }));</code></pre>
+<h2>3. Le nœud HTTP Request</h2>
+<pre><code>Method: {{ $json.method }}
+URL: https://api.airtable.com/v0/YOUR_BASE_ID/Leads
+Authentication: Predefined Credential Type → Airtable Personal Access Token API
+Send Body: JSON → {{ JSON.stringify($json.body) }}</code></pre>
+<p>Workflow : Webhook → Code → HTTP Request, puis votre réponse automatique habituelle. Le nœud Code sort un élément par requête API, donc le nœud HTTP s'exécute une fois par lot.</p>
+<h2>Ce que gère le code</h2><ul>
+<li><strong>Pas de doublons :</strong> les prospects avec un email valide partent en <code>PATCH</code> avec <code>performUpsert</code> sur le champ Email. Airtable met à jour la ligne existante si l'email y est déjà, sinon il la crée. Le même email deux fois dans une exécution est fusionné avant l'envoi.</li>
+<li><strong>Le statut est conservé :</strong> un upsert n'envoie pas Status, donc un prospect déjà passé en « Gagné » ne revient pas à « New » s'il réécrit. Définissez une option par défaut sur le champ Status dans Airtable pour que les nouvelles lignes démarrent en New. Les prospects sans email sont créés en <code>POST</code> avec le statut <code>New</code>.</li>
+<li><code>typecast: true</code> laisse Airtable créer automatiquement les nouvelles options de Source (un nouveau <code>utm_source</code> ne fait plus échouer la requête).</li>
+<li>Les emails invalides et téléphones vides sont omis au lieu d'être envoyés ; le code lit les noms de champs courants (<code>name</code>, <code>nom</code>, <code>prenom</code>, <code>first_name</code> + <code>last_name</code>, <code>tel</code>…), prend l'email ou le téléphone comme nom s'il n'y en a pas, limite le message aux 100 000 caractères d'un texte long et envoie 10 enregistrements par requête, le maximum de l'API.</li></ul>
+<p>Testé sous Node avec 15 vérifications (upsert ou création, doublon dans la même exécution, email invalide, nettoyage du téléphone, 25 prospects en 4 lots, prospect vide, champs renommés), ainsi que le code exact de cette page.</p>
+<p>Attention : le Message d'un prospect qui revient est remplacé par le plus récent. Pour garder l'historique, envoyez plutôt le message dans une seconde table <code>Messages</code> liée au prospect. Airtable accepte 5 requêtes par seconde par base, largement assez pour des formulaires.</p>
+<p>Vous préférez gratuit et sans limite de lignes ? Le <a href="google-sheets-crm-prospects-n8n.html">CRM Google Sheets</a> fait la même chose, et la <a href="crm-prospects-notion-n8n.html">version Notion</a> convient aux équipes déjà sur Notion. Pour être prévenu à chaque nouveau prospect, ajoutez une alerte <a href="alerte-slack-nouveau-prospect-n8n.html">Slack</a> ou <a href="alerte-telegram-prospect-chaud-n8n.html">Telegram</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
