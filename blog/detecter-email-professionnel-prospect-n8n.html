@@ -1,0 +1,55 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Distinguer un e-mail professionnel d&#x27;une adresse Gmail avec n8n</title><meta name="description" content="Nœud Code n8n testé qui classe l&#x27;e-mail de chaque prospect : professionnel, messagerie gratuite (Gmail, Hotmail…) ou fournisseur d&#x27;accès, et extrait le domaine et le site de l&#x27;entreprise."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/detecter-email-professionnel-prospect-n8n.html">
+<meta property="og:title" content="Distinguer un e-mail professionnel d&#x27;une adresse Gmail avec n8n"><meta property="og:description" content="Nœud Code n8n testé qui classe l&#x27;e-mail de chaque prospect : professionnel, messagerie gratuite (Gmail, Hotmail…) ou fournisseur d&#x27;accès, et extrait le domaine et le site de l&#x27;entreprise."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Distinguer un e-mail professionnel d'une adresse Gmail avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Distinguer un e-mail professionnel d&#x27;une adresse Gmail avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Quand un prospect écrit depuis <code>anna@acme-plomberie.fr</code>, vous savez déjà beaucoup : il y a une entreprise, elle a un site, et la personne achète sans doute pour elle. Depuis une adresse Gmail ou Hotmail, vous en savez beaucoup moins. Faire la différence dès l'arrivée du formulaire permet à n8n de traiter plus vite les prospects B2B, de préremplir le site de l'entreprise dans le CRM et d'adapter la réponse, sans API d'enrichissement ni compte.</p>
+<h2>Ce qu'ajoute le nœud Code</h2><ul>
+<li><code>emailDomain</code> : la partie après le @, en minuscules et sans espaces.</li>
+<li><code>emailKind</code> : <strong>business</strong> (domaine propre), <strong>free</strong> (Gmail, Outlook/Hotmail, Yahoo, iCloud, Proton, GMX…), <strong>isp</strong> (boîtes de fournisseurs d'accès comme Orange, Free, SFR, Wanadoo, Skynet, Menara), <strong>invalid</strong> ou <strong>none</strong>.</li>
+<li><code>companyDomain</code> et <code>companyWebsite</code> pour les adresses professionnelles (un préfixe <code>mail.</code> est retiré), et un simple <code>isBusinessEmail</code> vrai/faux.</li></ul>
+<h2>Le workflow</h2><ol>
+<li>Votre déclencheur de formulaire (un <a href="formulaire-site-reponse-automatique-n8n.html">webhook</a>, <a href="tally-formulaire-reponse-automatique-n8n.html">Tally</a>, <a href="typeform-webhook-reponse-automatique-n8n.html">Typeform</a>…).</li>
+<li>Éventuellement la <a href="verifier-email-prospect-fautes-frappe-n8n.html">correction des fautes dans l'e-mail</a> d'abord, pour que <code>gmial.com</code> ne passe pas pour une entreprise.</li>
+<li>Un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em> avec le code ci-dessous.</li>
+<li>Un nœud <strong>If</strong> ou <strong>Switch</strong> sur <code>{{ $json.emailKind }}</code> : business → réponse B2B et alerte au commercial ; free ou isp → votre réponse habituelle.</li></ol>
+<pre><code>// n8n Code node (Run Once for Each Item): tell a business email (company domain) from a free/personal mailbox.
+// Adds emailDomain, emailKind (business | free | isp | invalid | none), companyDomain and companyWebsite.
+const d = ($json.body &amp;&amp; typeof $json.body === &#x27;object&#x27;) ? $json.body : $json;
+const pick = (...k) =&gt; { for (const x of k) { const v = d[x]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; };
+const email = pick(&#x27;email&#x27;, &#x27;Email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;, &#x27;email_address&#x27;).toLowerCase();
+const FREE = [&#x27;gmail.com&#x27;, &#x27;googlemail.com&#x27;, &#x27;outlook.com&#x27;, &#x27;outlook.fr&#x27;, &#x27;hotmail.com&#x27;, &#x27;hotmail.fr&#x27;, &#x27;live.com&#x27;, &#x27;live.fr&#x27;, &#x27;msn.com&#x27;,
+  &#x27;yahoo.com&#x27;, &#x27;yahoo.fr&#x27;, &#x27;ymail.com&#x27;, &#x27;icloud.com&#x27;, &#x27;me.com&#x27;, &#x27;mac.com&#x27;, &#x27;aol.com&#x27;, &#x27;gmx.com&#x27;, &#x27;gmx.fr&#x27;, &#x27;gmx.de&#x27;, &#x27;web.de&#x27;,
+  &#x27;proton.me&#x27;, &#x27;protonmail.com&#x27;, &#x27;zoho.com&#x27;, &#x27;yandex.com&#x27;, &#x27;mail.com&#x27;, &#x27;tutanota.com&#x27;, &#x27;hey.com&#x27;];
+const ISP = [&#x27;orange.fr&#x27;, &#x27;wanadoo.fr&#x27;, &#x27;free.fr&#x27;, &#x27;sfr.fr&#x27;, &#x27;neuf.fr&#x27;, &#x27;laposte.net&#x27;, &#x27;bbox.fr&#x27;, &#x27;numericable.fr&#x27;, &#x27;skynet.be&#x27;,
+  &#x27;telenet.be&#x27;, &#x27;bluewin.ch&#x27;, &#x27;menara.ma&#x27;, &#x27;videotron.ca&#x27;, &#x27;sympatico.ca&#x27;];
+const m = email.match(/^[^@\s]+@([a-z0-9.-]+\.[a-z]{2,})$/);
+let r = { emailDomain: &#x27;&#x27;, emailKind: &#x27;none&#x27;, companyDomain: &#x27;&#x27;, companyWebsite: &#x27;&#x27; };
+if (email &amp;&amp; !m) r.emailKind = &#x27;invalid&#x27;;
+else if (m) {
+  const dom = m[1].replace(/\.+$/, &#x27;&#x27;);
+  r.emailDomain = dom;
+  if (FREE.includes(dom)) r.emailKind = &#x27;free&#x27;;
+  else if (ISP.includes(dom)) r.emailKind = &#x27;isp&#x27;;
+  else { r.emailKind = &#x27;business&#x27;; r.companyDomain = dom.replace(/^(mail|email|smtp|mx)\./, &#x27;&#x27;); r.companyWebsite = &#x27;https://&#x27; + r.companyDomain; }
+}
+r.isBusinessEmail = r.emailKind === &#x27;business&#x27;;
+return { json: { ...$json, ...r } };</code></pre>
+<p>Il lit le premier champ rempli parmi <code>email</code>, <code>mail</code>, <code>courriel</code>, <code>email_address</code>…, avec ou sans enveloppe <code>body</code>, et conserve tous les champs d'origine. Testé dans Node sur 9 cas : domaine d'entreprise avec majuscules, Gmail, Orange, sous-domaine <code>mail.</code>, adresse invalide, champ absent, Hotmail avec espaces, domaine <code>.co.uk</code> et fournisseur marocain.</p>
+<h2>À utiliser avec prudence</h2>
+<p>Une adresse Gmail n'est pas un mauvais prospect : beaucoup d'artisans, d'indépendants et de petits commerces n'utilisent que ça. Ne supprimez ni ne ralentissez jamais un prospect pour cette raison, et gardez la <a href="formulaire-site-reponse-automatique-n8n.html">réponse immédiate</a> pour tous. Servez-vous de <code>emailKind</code> pour ajouter du contexte, pas pour filtrer. Les listes de fournisseurs sont volontairement courtes : ajoutez les messageries courantes dans votre pays. Un domaine professionnel n'est pas vérifié non plus (faute de frappe, entreprise d'un autre) : <code>companyWebsite</code> est une piste à contrôler.</p>
+<h2>Conseils</h2><ul>
+<li>Ajoutez quelques points aux adresses professionnelles dans votre <a href="scoring-prospects-n8n-sans-ia.html">scoring</a>.</li>
+<li>Écrivez <code>companyWebsite</code> dans une colonne dédiée de votre <a href="crm-prospects-hubspot-gratuit-n8n.html">CRM</a> ou <a href="google-sheets-crm-prospects-n8n.html">Google Sheet</a> pour que le commercial l'ouvre avant d'appeler.</li>
+<li>Associez-le à la <a href="verifier-siret-tva-prospect-n8n.html">vérification du SIRET ou de la TVA</a> pour les formulaires de devis B2B.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
