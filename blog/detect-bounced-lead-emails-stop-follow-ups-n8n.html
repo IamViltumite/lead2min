@@ -1,0 +1,105 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Detect bounced lead emails in n8n and stop follow-ups to dead addresses</title><meta name="description" content="Catch bounce notices with the n8n IMAP trigger, extract the failed lead address, classify hard vs soft bounces, and mark the Google Sheets row so follow-ups stop. Tested Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/detect-bounced-lead-emails-stop-follow-ups-n8n.html">
+<meta property="og:title" content="Detect bounced lead emails in n8n and stop follow-ups to dead addresses"><meta property="og:description" content="Catch bounce notices with the n8n IMAP trigger, extract the failed lead address, classify hard vs soft bounces, and mark the Google Sheets row so follow-ups stop. Tested Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Detect bounced lead emails in n8n and stop follow-ups to dead addresses","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Detect bounced lead emails in n8n and stop follow-ups to dead addresses</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Your n8n workflow sends an instant reply and then a few follow-ups. When a lead typed a wrong address, every one of those emails bounces. Each bounce lands in your inbox as a "Delivery Status Notification", nobody reads it, and the follow-ups keep firing at an address that does not exist. Mail providers notice: repeated sends to dead addresses hurt your sender reputation, and your next replies to real leads are more likely to land in spam. This guide catches the bounce notices with n8n, finds which lead bounced, and marks the row so follow-ups stop.</p>
+<h2>How it works</h2><ol><li>An <strong>Email Trigger (IMAP)</strong> node watches the mailbox that sends your replies (bounces come back to the sender).</li><li>A <strong>Code</strong> node decides if the email is a bounce, extracts the failed address, and classifies it as <strong>hard</strong> (address does not exist) or <strong>soft</strong> (mailbox full, server busy).</li><li>An <strong>IF</strong> node keeps only bounces with an address found.</li><li>A <strong>Google Sheets</strong> <em>Update Row</em> node, matching on the <code>email</code> column, sets <code>status</code> to <code>bounced</code> for hard bounces, or just writes <code>softBounceAt</code> for soft ones.</li><li>Your follow-up workflow skips rows with status <code>bounced</code>.</li></ol>
+<h2>Step 1: the trigger</h2><p>Add <strong>Email Trigger (IMAP)</strong> with the credentials of the sending mailbox (for Gmail, an app password with IMAP on). Set it to watch <code>INBOX</code> for unread mail. Keep <em>Format</em> on <em>Simple</em> or <em>Resolved</em>: the code reads the text from either. If your lead replies arrive in the same mailbox, you can run this node and the <a href="stop-follow-ups-when-lead-replies-n8n.html">stop follow-ups when a lead replies</a> check side by side: that check already ignores bounces, this one handles them.</p>
+<h2>Step 2: the Code node</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) and paste:</p>
+<pre><code>// Mark bounced lead emails: paste in a Code node (Run Once for Each Item) after the Email Trigger (IMAP)
+const OWN_DOMAINS = [&#x27;example.com&#x27;]; // your own sending domain(s), never reported as the bounced lead
+
+const m = $json;
+const textOf = v =&gt; (v == null ? &#x27;&#x27; : typeof v === &#x27;string&#x27; ? v : (v.text || v.value || &#x27;&#x27;));
+const body = [m.textPlain, m.text, m.textHtml, m.html].map(textOf).filter(Boolean).join(&#x27;\n&#x27;)
+  .replace(/&lt;[^&gt;]+&gt;/g, &#x27; &#x27;).replace(/&amp;lt;/g, &#x27;&lt;&#x27;).replace(/&amp;gt;/g, &#x27;&gt;&#x27;).replace(/&amp;amp;/g, &#x27;&amp;&#x27;).replace(/&amp;nbsp;/g, &#x27; &#x27;);
+
+function header(name) {
+  for (const box of [m.headers, m.metadata, m]) {
+    if (!box || typeof box !== &#x27;object&#x27;) continue;
+    for (const k of Object.keys(box)) {
+      if (k.toLowerCase() !== name) continue;
+      let v = box[k];
+      if (Array.isArray(v)) v = v[0];
+      if (v &amp;&amp; typeof v === &#x27;object&#x27;) v = &#x27;value&#x27; in v ? v.value + (v.params ? &#x27;; &#x27; + Object.entries(v.params).map(p =&gt; p.join(&#x27;=&#x27;)).join(&#x27;; &#x27;) : &#x27;&#x27;) : (v.text || &#x27;&#x27;);
+      return String(v == null ? &#x27;&#x27; : v);
+    }
+  }
+  return &#x27;&#x27;;
+}
+
+const from = (textOf(m.from).match(/[^\s&lt;&gt;&quot;&#x27;]+@[^\s&lt;&gt;&quot;&#x27;]+/) || [&#x27;&#x27;])[0].toLowerCase();
+const subject = String(m.subject || &#x27;&#x27;);
+const ctype = header(&#x27;content-type&#x27;).toLowerCase();
+
+const isSystem = /^(mailer-daemon|postmaster|mail-daemon|mailerdaemon)@/i.test(from);
+const subjHit = /undeliver|delivery status notification|delivery (has )?failed|mail delivery (failed|subsystem)|returned mail|failure notice|could not be delivered|non remis|non distribu|échec de (la )?(remise|distribution)|message rejeté/i.test(subject);
+const isReport = ctype.includes(&#x27;multipart/report&#x27;) &amp;&amp; ctype.includes(&#x27;delivery-status&#x27;);
+const failedHdr = header(&#x27;x-failed-recipients&#x27;);
+
+if (!isSystem &amp;&amp; !isReport &amp;&amp; !failedHdr &amp;&amp; !(subjHit &amp;&amp; /\b[45]\.\d{1,3}\.\d{1,3}\b|\b[45]\d\d\b/.test(body))) {
+  return { isBounce: false, bouncedEmail: &#x27;&#x27;, bounceType: &#x27;&#x27;, statusCode: &#x27;&#x27;, reason: &#x27;not a bounce&#x27; };
+}
+
+// 1. the failed address
+const EMAIL = /[a-z0-9._%+&#x27;-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
+const ownOrSystem = e =&gt; OWN_DOMAINS.some(d =&gt; e.endsWith(&#x27;@&#x27; + d) || e.endsWith(&#x27;.&#x27; + d)) ||
+  /^(mailer-daemon|postmaster|mail-daemon|mailerdaemon|no-?reply)@/.test(e) || e === from;
+let email = &#x27;&#x27;;
+const tries = [
+  failedHdr,
+  (body.match(/final-recipient:\s*rfc822;\s*&lt;?([^\s&lt;&gt;;]+)/i) || [])[1],
+  (body.match(/original-recipient:\s*rfc822;\s*&lt;?([^\s&lt;&gt;;]+)/i) || [])[1],
+];
+for (const t of tries) {
+  const e = (String(t || &#x27;&#x27;).match(EMAIL) || [&#x27;&#x27;])[0].toLowerCase();
+  if (e &amp;&amp; !ownOrSystem(e)) { email = e; break; }
+}
+if (!email) {
+  for (const e of (body.match(new RegExp(EMAIL.source, &#x27;gi&#x27;)) || []).map(x =&gt; x.toLowerCase())) {
+    if (!ownOrSystem(e)) { email = e; break; }
+  }
+}
+
+// 2. hard or soft
+const code = (body.match(/\b([245])\.(\d{1,3})\.(\d{1,3})\b/) || [])[0] || &#x27;&#x27;;
+const smtp = (body.match(/\b([45])\d\d\b(?=[\s-])/) || [])[0] || &#x27;&#x27;;
+const HARD = /user unknown|unknown user|no such (user|mailbox)|does ?n[o&#x27;]t exist|address (couldn&#x27;?t be|not) found|mailbox unavailable|recipient (address )?rejected|invalid (recipient|mailbox|address)|account (has been )?disabled|n&#x27;existe pas|adresse (introuvable|inconnue|invalide)|destinataire inconnu|utilisateur inconnu/i;
+const SOFT = /mailbox (is )?full|over ?quota|quota exceeded|temporar|try again later|deferred|delayed|boîte (aux lettres )?pleine|réessa/i;
+let type = &#x27;unknown&#x27;;
+if (code.startsWith(&#x27;5&#x27;)) type = &#x27;hard&#x27;;
+else if (code.startsWith(&#x27;4&#x27;)) type = &#x27;soft&#x27;;
+else if (SOFT.test(body) || SOFT.test(subject)) type = &#x27;soft&#x27;;
+else if (HARD.test(body) || smtp.startsWith(&#x27;5&#x27;)) type = &#x27;hard&#x27;;
+else if (smtp.startsWith(&#x27;4&#x27;)) type = &#x27;soft&#x27;;
+// 5.2.2 = mailbox full: the address exists, treat as soft
+if (code === &#x27;5.2.2&#x27; || (type === &#x27;hard&#x27; &amp;&amp; SOFT.test(body) &amp;&amp; !HARD.test(body))) type = &#x27;soft&#x27;;
+
+const line = (body.match(/^.*(?:\b[45]\.\d{1,3}\.\d{1,3}\b|\b[45]\d\d[\s-]).*$/m) || [&#x27;&#x27;])[0];
+return {
+  isBounce: true,
+  bouncedEmail: email,
+  bounceType: email ? type : &#x27;unknown&#x27;,
+  statusCode: code || smtp,
+  reason: line.replace(/\s+/g, &#x27; &#x27;).trim().slice(0, 200),
+  bouncedAt: new Date().toISOString(),
+};</code></pre>
+<p>Put your own sending domain in <code>OWN_DOMAINS</code>, so the code never reports your own address as the bounced lead.</p>
+<p>What it does:</p><ul><li><strong>Is it a bounce?</strong> Yes if the sender is <code>mailer-daemon</code> or <code>postmaster</code>, if there is an <code>X-Failed-Recipients</code> header, if the email is a <code>multipart/report</code> delivery report, or if the subject looks like one (Undeliverable, Delivery Status Notification, Mail delivery failed, Returned mail, Non remis, Échec de la remise) <em>and</em> the body has an SMTP status code. A lead who writes "is my order undeliverable?" is not treated as a bounce.</li><li><strong>Which address?</strong> In order: the <code>X-Failed-Recipients</code> header, the <code>Final-Recipient</code> and <code>Original-Recipient</code> lines of the delivery report, then the first address in the text that is not yours and not the mailer daemon. HTML bodies and <code>&amp;lt;address&amp;gt;</code> entities are handled.</li><li><strong>Hard or soft?</strong> The enhanced status code decides first: <code>5.x.x</code> hard, <code>4.x.x</code> soft, except <code>5.2.2</code> (mailbox full) which is soft because the address exists. Without a code, English and French phrases decide ("user unknown", "address not found", "destinataire inconnu" = hard; "mailbox full", "over quota", "try again later", "boîte pleine" = soft), then the 3-digit SMTP code.</li><li>Returns <code>isBounce</code>, <code>bouncedEmail</code>, <code>bounceType</code> (<code>hard</code>, <code>soft</code> or <code>unknown</code>), <code>statusCode</code>, the first line containing the code as <code>reason</code> (200 characters max) and <code>bouncedAt</code>.</li></ul>
+<p>Tested in Node on 11 cases: Gmail-style hard bounce with <code>X-Failed-Recipients</code>, Postfix delivery report with your own address in the text, Outlook HTML bounce with mailbox full, <code>5.2.2</code>, French bounce without status code, delivery report detected from the content-type header (string and object form), two normal lead emails that mention "undeliverable", a bounce where only your own address appears, and an HTML-escaped address. Not yet run on live bounces from every provider: bounce texts vary, so check the first few results in your sheet.</p>
+<h2>Step 3: update the lead row</h2><ul><li><strong>IF</strong> node: <code>{{ $json.isBounce }}</code> is true <em>and</em> <code>{{ $json.bouncedEmail }}</code> is not empty.</li><li>Then a <strong>Switch</strong> (or second IF) on <code>{{ $json.bounceType }}</code>:<ul><li><code>hard</code>: Google Sheets <em>Update Row</em>, column to match on <code>email</code> = <code>{{ $json.bouncedEmail }}</code>, set <code>status</code> = <code>bounced</code> and <code>bouncedAt</code> = <code>{{ $json.bouncedAt }}</code>.</li><li><code>soft</code>: <em>Update Row</em> with only <code>softBounceAt</code>. A full mailbox often clears up; mark it <code>bounced</code> yourself if it keeps happening.</li><li><code>unknown</code>: send yourself a short alert with the subject and <code>reason</code>, and check it by hand.</li></ul></li><li>Store emails in lowercase in your sheet (the code returns them in lowercase) so the match works.</li></ul>
+<h2>Step 4: skip bounced leads in follow-ups</h2><p>In your follow-up workflow, add a condition <code>status</code> is not <code>bounced</code> next to the existing "not answered" check. If you use the <a href="reengage-old-leads-google-sheets-n8n.html">re-engagement workflow for old leads</a>, add <code>bounced</code> to its list of skipped statuses.</p>
+<h2>Better: catch the typo before the first email</h2><p>Most hard bounces come from typos like <code>gmial.com</code>. A small check before the instant reply prevents many of them: see <a href="catch-lead-email-typos-n8n.html">catch lead email typos before your auto-reply bounces</a>. And if a bounced lead left a phone number, a quick call or a <a href="whatsapp-reply-link-new-lead-n8n.html">WhatsApp message</a> still reaches them.</p>
+<h2>Good to know</h2><ul><li>Mark bounce emails as read after processing (the trigger option) so they are not handled twice.</li><li>Fewer bounces is one part of <a href="n8n-auto-reply-going-to-spam-fix.html">keeping your auto-replies out of spam</a>; SPF, DKIM and DMARC are the other.</li><li>Some providers send bounces from addresses like <code>bounces@...</code> with a delivery report: the content-type check catches those. Others hide the real reason in an attachment; then <code>bounceType</code> may be <code>unknown</code> and you check by hand.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

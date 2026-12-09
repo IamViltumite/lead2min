@@ -1,0 +1,105 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Détecter les e-mails de prospects qui rebondissent avec n8n et arrêter les relances</title><meta name="description" content="Captez les avis de non-remise avec le déclencheur IMAP de n8n, extrayez l&#x27;adresse en échec, distinguez rebond définitif et temporaire, et marquez la ligne Google Sheets pour stopper les relances. Nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/detecter-emails-prospects-rebond-arreter-relances-n8n.html">
+<meta property="og:title" content="Détecter les e-mails de prospects qui rebondissent avec n8n et arrêter les relances"><meta property="og:description" content="Captez les avis de non-remise avec le déclencheur IMAP de n8n, extrayez l&#x27;adresse en échec, distinguez rebond définitif et temporaire, et marquez la ligne Google Sheets pour stopper les relances. Nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"D\u00e9tecter les e-mails de prospects qui rebondissent avec n8n et arr\u00eater les relances","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Détecter les e-mails de prospects qui rebondissent avec n8n et arrêter les relances</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Votre workflow n8n envoie une réponse instantanée puis quelques relances. Quand un prospect a mal tapé son adresse, chacun de ces e-mails rebondit. Chaque rebond arrive dans votre boîte sous forme de « Delivery Status Notification » ou « Message non remis », personne ne le lit, et les relances continuent vers une adresse qui n'existe pas. Les fournisseurs de messagerie le voient : des envois répétés vers des adresses mortes abîment votre réputation d'expéditeur, et vos réponses aux vrais prospects finissent plus souvent en spam. Ce guide capte les avis de non-remise avec n8n, retrouve le prospect concerné et marque sa ligne pour arrêter les relances.</p>
+<h2>Le principe</h2><ol><li>Un nœud <strong>Email Trigger (IMAP)</strong> surveille la boîte qui envoie vos réponses (les rebonds reviennent à l'expéditeur).</li><li>Un nœud <strong>Code</strong> décide si l'e-mail est un rebond, extrait l'adresse en échec et le classe en <strong>définitif</strong> (hard : l'adresse n'existe pas) ou <strong>temporaire</strong> (soft : boîte pleine, serveur occupé).</li><li>Un nœud <strong>IF</strong> garde seulement les rebonds avec une adresse trouvée.</li><li>Un nœud <strong>Google Sheets</strong> <em>Update Row</em>, sur la colonne <code>email</code>, passe <code>status</code> à <code>bounced</code> pour un rebond définitif, ou écrit seulement <code>softBounceAt</code> pour un rebond temporaire.</li><li>Votre workflow de relance ignore les lignes au statut <code>bounced</code>.</li></ol>
+<h2>Étape 1 : le déclencheur</h2><p>Ajoutez <strong>Email Trigger (IMAP)</strong> avec les identifiants de la boîte d'envoi (pour Gmail, un mot de passe d'application et IMAP activé). Surveillez <code>INBOX</code>, messages non lus. Laissez <em>Format</em> sur <em>Simple</em> ou <em>Resolved</em> : le code lit le texte dans les deux cas. Si les réponses des prospects arrivent dans la même boîte, ce nœud peut tourner à côté de la vérification <a href="arreter-relances-quand-prospect-repond-n8n.html">arrêter les relances quand le prospect répond</a> : celle-ci ignore déjà les rebonds, celui-ci les traite.</p>
+<h2>Étape 2 : le nœud Code</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) et collez :</p>
+<pre><code>// Mark bounced lead emails: paste in a Code node (Run Once for Each Item) after the Email Trigger (IMAP)
+const OWN_DOMAINS = [&#x27;example.com&#x27;]; // your own sending domain(s), never reported as the bounced lead
+
+const m = $json;
+const textOf = v =&gt; (v == null ? &#x27;&#x27; : typeof v === &#x27;string&#x27; ? v : (v.text || v.value || &#x27;&#x27;));
+const body = [m.textPlain, m.text, m.textHtml, m.html].map(textOf).filter(Boolean).join(&#x27;\n&#x27;)
+  .replace(/&lt;[^&gt;]+&gt;/g, &#x27; &#x27;).replace(/&amp;lt;/g, &#x27;&lt;&#x27;).replace(/&amp;gt;/g, &#x27;&gt;&#x27;).replace(/&amp;amp;/g, &#x27;&amp;&#x27;).replace(/&amp;nbsp;/g, &#x27; &#x27;);
+
+function header(name) {
+  for (const box of [m.headers, m.metadata, m]) {
+    if (!box || typeof box !== &#x27;object&#x27;) continue;
+    for (const k of Object.keys(box)) {
+      if (k.toLowerCase() !== name) continue;
+      let v = box[k];
+      if (Array.isArray(v)) v = v[0];
+      if (v &amp;&amp; typeof v === &#x27;object&#x27;) v = &#x27;value&#x27; in v ? v.value + (v.params ? &#x27;; &#x27; + Object.entries(v.params).map(p =&gt; p.join(&#x27;=&#x27;)).join(&#x27;; &#x27;) : &#x27;&#x27;) : (v.text || &#x27;&#x27;);
+      return String(v == null ? &#x27;&#x27; : v);
+    }
+  }
+  return &#x27;&#x27;;
+}
+
+const from = (textOf(m.from).match(/[^\s&lt;&gt;&quot;&#x27;]+@[^\s&lt;&gt;&quot;&#x27;]+/) || [&#x27;&#x27;])[0].toLowerCase();
+const subject = String(m.subject || &#x27;&#x27;);
+const ctype = header(&#x27;content-type&#x27;).toLowerCase();
+
+const isSystem = /^(mailer-daemon|postmaster|mail-daemon|mailerdaemon)@/i.test(from);
+const subjHit = /undeliver|delivery status notification|delivery (has )?failed|mail delivery (failed|subsystem)|returned mail|failure notice|could not be delivered|non remis|non distribu|échec de (la )?(remise|distribution)|message rejeté/i.test(subject);
+const isReport = ctype.includes(&#x27;multipart/report&#x27;) &amp;&amp; ctype.includes(&#x27;delivery-status&#x27;);
+const failedHdr = header(&#x27;x-failed-recipients&#x27;);
+
+if (!isSystem &amp;&amp; !isReport &amp;&amp; !failedHdr &amp;&amp; !(subjHit &amp;&amp; /\b[45]\.\d{1,3}\.\d{1,3}\b|\b[45]\d\d\b/.test(body))) {
+  return { isBounce: false, bouncedEmail: &#x27;&#x27;, bounceType: &#x27;&#x27;, statusCode: &#x27;&#x27;, reason: &#x27;not a bounce&#x27; };
+}
+
+// 1. the failed address
+const EMAIL = /[a-z0-9._%+&#x27;-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
+const ownOrSystem = e =&gt; OWN_DOMAINS.some(d =&gt; e.endsWith(&#x27;@&#x27; + d) || e.endsWith(&#x27;.&#x27; + d)) ||
+  /^(mailer-daemon|postmaster|mail-daemon|mailerdaemon|no-?reply)@/.test(e) || e === from;
+let email = &#x27;&#x27;;
+const tries = [
+  failedHdr,
+  (body.match(/final-recipient:\s*rfc822;\s*&lt;?([^\s&lt;&gt;;]+)/i) || [])[1],
+  (body.match(/original-recipient:\s*rfc822;\s*&lt;?([^\s&lt;&gt;;]+)/i) || [])[1],
+];
+for (const t of tries) {
+  const e = (String(t || &#x27;&#x27;).match(EMAIL) || [&#x27;&#x27;])[0].toLowerCase();
+  if (e &amp;&amp; !ownOrSystem(e)) { email = e; break; }
+}
+if (!email) {
+  for (const e of (body.match(new RegExp(EMAIL.source, &#x27;gi&#x27;)) || []).map(x =&gt; x.toLowerCase())) {
+    if (!ownOrSystem(e)) { email = e; break; }
+  }
+}
+
+// 2. hard or soft
+const code = (body.match(/\b([245])\.(\d{1,3})\.(\d{1,3})\b/) || [])[0] || &#x27;&#x27;;
+const smtp = (body.match(/\b([45])\d\d\b(?=[\s-])/) || [])[0] || &#x27;&#x27;;
+const HARD = /user unknown|unknown user|no such (user|mailbox)|does ?n[o&#x27;]t exist|address (couldn&#x27;?t be|not) found|mailbox unavailable|recipient (address )?rejected|invalid (recipient|mailbox|address)|account (has been )?disabled|n&#x27;existe pas|adresse (introuvable|inconnue|invalide)|destinataire inconnu|utilisateur inconnu/i;
+const SOFT = /mailbox (is )?full|over ?quota|quota exceeded|temporar|try again later|deferred|delayed|boîte (aux lettres )?pleine|réessa/i;
+let type = &#x27;unknown&#x27;;
+if (code.startsWith(&#x27;5&#x27;)) type = &#x27;hard&#x27;;
+else if (code.startsWith(&#x27;4&#x27;)) type = &#x27;soft&#x27;;
+else if (SOFT.test(body) || SOFT.test(subject)) type = &#x27;soft&#x27;;
+else if (HARD.test(body) || smtp.startsWith(&#x27;5&#x27;)) type = &#x27;hard&#x27;;
+else if (smtp.startsWith(&#x27;4&#x27;)) type = &#x27;soft&#x27;;
+// 5.2.2 = mailbox full: the address exists, treat as soft
+if (code === &#x27;5.2.2&#x27; || (type === &#x27;hard&#x27; &amp;&amp; SOFT.test(body) &amp;&amp; !HARD.test(body))) type = &#x27;soft&#x27;;
+
+const line = (body.match(/^.*(?:\b[45]\.\d{1,3}\.\d{1,3}\b|\b[45]\d\d[\s-]).*$/m) || [&#x27;&#x27;])[0];
+return {
+  isBounce: true,
+  bouncedEmail: email,
+  bounceType: email ? type : &#x27;unknown&#x27;,
+  statusCode: code || smtp,
+  reason: line.replace(/\s+/g, &#x27; &#x27;).trim().slice(0, 200),
+  bouncedAt: new Date().toISOString(),
+};</code></pre>
+<p>Mettez votre propre domaine d'envoi dans <code>OWN_DOMAINS</code>, pour que le code ne prenne jamais votre adresse pour celle du prospect.</p>
+<p>Ce qu'il fait :</p><ul><li><strong>Est-ce un rebond ?</strong> Oui si l'expéditeur est <code>mailer-daemon</code> ou <code>postmaster</code>, si l'en-tête <code>X-Failed-Recipients</code> existe, si l'e-mail est un rapport de remise <code>multipart/report</code>, ou si l'objet y ressemble (Undeliverable, Delivery Status Notification, Mail delivery failed, Non remis, Échec de la remise) <em>et</em> que le texte contient un code d'état SMTP. Un prospect qui écrit « ma commande est-elle non distribuable ? » n'est pas pris pour un rebond.</li><li><strong>Quelle adresse ?</strong> Dans l'ordre : l'en-tête <code>X-Failed-Recipients</code>, les lignes <code>Final-Recipient</code> et <code>Original-Recipient</code> du rapport, puis la première adresse du texte qui n'est ni la vôtre ni celle du serveur. Les corps HTML et les entités <code>&amp;lt;adresse&amp;gt;</code> sont gérés.</li><li><strong>Définitif ou temporaire ?</strong> Le code d'état étendu décide d'abord : <code>5.x.x</code> définitif, <code>4.x.x</code> temporaire, sauf <code>5.2.2</code> (boîte pleine), temporaire car l'adresse existe. Sans code, des phrases anglaises et françaises décident (« user unknown », « destinataire inconnu », « adresse introuvable » = définitif ; « mailbox full », « boîte pleine », « réessayez » = temporaire), puis le code SMTP à 3 chiffres.</li><li>Renvoie <code>isBounce</code>, <code>bouncedEmail</code>, <code>bounceType</code> (<code>hard</code>, <code>soft</code> ou <code>unknown</code>), <code>statusCode</code>, la première ligne contenant le code dans <code>reason</code> (200 caractères max) et <code>bouncedAt</code>.</li></ul>
+<p>Testé sous Node sur 11 cas : rebond définitif façon Gmail avec <code>X-Failed-Recipients</code>, rapport Postfix contenant votre propre adresse, rebond HTML Outlook boîte pleine, <code>5.2.2</code>, rebond français sans code d'état, rapport détecté par l'en-tête content-type (texte et objet), deux e-mails normaux de prospects contenant « undeliverable », rebond où seule votre adresse apparaît, adresse échappée en HTML. Pas encore testé sur de vrais rebonds de chaque fournisseur : les textes varient, vérifiez les premiers résultats dans votre feuille.</p>
+<h2>Étape 3 : mettre à jour la ligne du prospect</h2><ul><li>Nœud <strong>IF</strong> : <code>{{ $json.isBounce }}</code> vrai <em>et</em> <code>{{ $json.bouncedEmail }}</code> non vide.</li><li>Puis un <strong>Switch</strong> (ou un second IF) sur <code>{{ $json.bounceType }}</code> :<ul><li><code>hard</code> : Google Sheets <em>Update Row</em>, colonne de correspondance <code>email</code> = <code>{{ $json.bouncedEmail }}</code>, <code>status</code> = <code>bounced</code> et <code>bouncedAt</code> = <code>{{ $json.bouncedAt }}</code>.</li><li><code>soft</code> : <em>Update Row</em> avec seulement <code>softBounceAt</code>. Une boîte pleine se libère souvent ; passez-la vous-même en <code>bounced</code> si cela se répète.</li><li><code>unknown</code> : envoyez-vous une courte alerte avec l'objet et <code>reason</code>, et vérifiez à la main.</li></ul></li><li>Stockez les e-mails en minuscules dans la feuille (le code les renvoie en minuscules) pour que la correspondance fonctionne.</li></ul>
+<h2>Étape 4 : ignorer les prospects en rebond dans les relances</h2><p>Dans le workflow de relance, ajoutez la condition <code>status</code> différent de <code>bounced</code> à côté du contrôle « sans réponse ». Si vous utilisez le workflow pour <a href="relancer-anciens-prospects-google-sheets-n8n.html">relancer les anciens prospects</a>, ajoutez <code>bounced</code> à sa liste de statuts ignorés.</p>
+<h2>Mieux : attraper la faute avant le premier e-mail</h2><p>La plupart des rebonds définitifs viennent de fautes comme <code>gmial.com</code>. Un petit contrôle avant la réponse instantanée en évite beaucoup : voir <a href="verifier-email-prospect-fautes-frappe-n8n.html">vérifier l'e-mail du prospect avant la réponse automatique</a>. Et si le prospect a laissé un téléphone, un appel ou un <a href="lien-whatsapp-reponse-prospect-n8n.html">message WhatsApp</a> le joint quand même.</p>
+<h2>Bon à savoir</h2><ul><li>Marquez les avis de non-remise comme lus après traitement (option du déclencheur) pour ne pas les traiter deux fois.</li><li>Moins de rebonds, c'est une partie de <a href="reponse-automatique-n8n-spam-solution.html">garder vos réponses automatiques hors du spam</a> ; SPF, DKIM et DMARC sont l'autre.</li><li>Certains services envoient leurs rebonds depuis des adresses comme <code>bounces@...</code> avec un rapport de remise : le contrôle du content-type les capte. D'autres cachent la vraie raison dans une pièce jointe ; <code>bounceType</code> vaut alors <code>unknown</code> et vous vérifiez à la main.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
