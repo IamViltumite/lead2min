@@ -1,0 +1,92 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demandes d&#x27;effacement RGPD avec n8n : lien « supprimer mes données » vérifié qui retire le prospect de Google Sheets</title><meta name="description" content="Traitez les demandes de droit à l&#x27;effacement RGPD avec n8n : lien de confirmation signé (HMAC, 48 h), page à bouton pour que les antivirus n&#x27;effacent jamais rien, toutes les lignes trouvées supprimées de bas en haut dans Google Sheets, journal sans e-mail. Nœuds Code testés."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/rgpd-demande-effacement-supprimer-prospect-google-sheets-n8n.html">
+<meta property="og:title" content="Demandes d&#x27;effacement RGPD avec n8n : lien « supprimer mes données » vérifié qui retire le prospect de Google Sheets"><meta property="og:description" content="Traitez les demandes de droit à l&#x27;effacement RGPD avec n8n : lien de confirmation signé (HMAC, 48 h), page à bouton pour que les antivirus n&#x27;effacent jamais rien, toutes les lignes trouvées supprimées de bas en haut dans Google Sheets, journal sans e-mail. Nœuds Code testés."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Demandes d'effacement RGPD avec n8n : lien \u00ab supprimer mes donn\u00e9es \u00bb v\u00e9rifi\u00e9 qui retire le prospect de Google Sheets","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Demandes d&#x27;effacement RGPD avec n8n : lien « supprimer mes données » vérifié qui retire le prospect de Google Sheets</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Avec le RGPD, toute personne peut vous demander d'effacer les données personnelles que vous avez sur elle (article 17), et vous devez répondre dans les meilleurs délais, au plus tard sous un mois (article 12). Si vos prospects sont dans un Google Sheets alimenté par n8n, vous pouvez traiter ces demandes en quelques minutes au lieu de chercher à la main. Mais supprimer sur un simple e-mail « effacez sara@x.com » est risqué : n'importe qui pourrait effacer les données d'un autre. Ce guide construit un circuit court et sûr : la personne fait sa demande avec son e-mail, reçoit un lien de confirmation signé, clique sur un bouton, et toutes les lignes avec cet e-mail sont supprimées du tableau. Cinq petits nœuds Code, testés sur 28 cas. Ceci est un guide technique, pas un conseil juridique.</p>
+<h2>Fonctionnement</h2><ol><li><strong>Demande :</strong> un formulaire envoie l'e-mail à un Webhook n8n. n8n envoie un lien signé avec un secret (HMAC), valable 48 heures.</li><li><strong>Confirmation :</strong> le lien ouvre une page avec un seul bouton. Seul le bouton (un POST) supprime : les antivirus de messagerie qui ouvrent les liens n'effacent jamais rien.</li><li><strong>Effacement :</strong> n8n vérifie la signature, trouve toutes les lignes avec cet e-mail, les supprime de bas en haut et écrit une ligne de journal sans l'e-mail.</li></ol>
+<h2>Workflow 1 : la demande</h2><ul><li>Nœud <strong>Webhook</strong>, <code>POST</code>, chemin <code>erase-request</code>, <em>Respond: Immediately</em> avec le même texte dans tous les cas, par exemple « Si cette adresse figure dans nos fichiers, vous allez recevoir un e-mail de confirmation. » Ne dites jamais si l'e-mail existe.</li><li>Nœud Code <strong>Prepare erase request</strong> (<em>Run Once for Each Item</em>) : nettoie l'e-mail, limite à 3 envois par adresse et par jour, et prépare le texte à signer.</li></ul>
+<pre><code>// n8n Code node &quot;Prepare erase request&quot; (Run Once for Each Item), after Webhook POST /erase-request
+const b = $json.body || $json;
+const email = String(b.email || &#x27;&#x27;).replace(/[\u0000-\u001f\u007f]/g, &#x27;&#x27;).trim().toLowerCase().slice(0, 254);
+const ok = /^[^\s@&lt;&gt;&quot;&#x27;,;]+@[^\s@&lt;&gt;&quot;&#x27;,;]+\.[a-z]{2,}$/i.test(email);
+const now = Math.floor(Date.now() / 1000);
+// at most 3 confirmation emails per address per 24 h (stops someone flooding an inbox)
+const store = $getWorkflowStaticData(&#x27;global&#x27;);
+const log = store.eraseRequests || (store.eraseRequests = {});
+for (const k of Object.keys(log)) if (log[k].t &lt; now - 86400) delete log[k];
+const seen = ok ? (log[email] || { t: now, n: 0 }) : null;
+const allowed = ok &amp;&amp; seen.n &lt; 3;
+if (allowed) log[email] = { t: seen.t, n: seen.n + 1 };
+const exp = now + 48 * 3600; // link valid 48 h
+return { json: { send: allowed, email: allowed ? email : &#x27;&#x27;, exp, payload: allowed ? email + &#x27;|&#x27; + exp : &#x27;&#x27; } };</code></pre>
+<ul><li><strong>IF</strong> <code>{{ $json.send }}</code> est vrai.</li><li>Nœud <strong>Crypto</strong> : action <em>Hmac</em>, type <em>SHA256</em>, valeur <code>{{ $json.payload }}</code>, secret = une longue chaîne aléatoire gardée uniquement dans n8n, encodage <em>hex</em>, nom de propriété <code>sig</code>.</li><li><strong>Gmail</strong> (ou Send Email) vers <code>{{ $json.email }}</code> avec le lien <code>https://VOTRE-N8N/webhook/erase-confirm?e={{ encodeURIComponent($json.email) }}&amp;x={{ $json.exp }}&amp;s={{ $json.sig }}</code>.</li></ul>
+<h2>Workflow 2 : la confirmation</h2><ul><li>Nœud <strong>Webhook</strong>, chemin <code>erase-confirm</code> ; dans <em>Settings</em>, activez <em>Allow Multiple HTTP Methods</em> (GET et POST), <em>Respond: Using 'Respond to Webhook' Node</em>.</li><li>Nœud Code <strong>Read confirm link</strong> : en GET il renvoie la page avec le bouton ; en POST il renvoie <code>action: erase</code>. Les liens expirés ou abîmés renvoient <code>reject</code>.</li></ul>
+<pre><code>// n8n Code node &quot;Read confirm link&quot; (Run Once for Each Item), after Webhook /erase-confirm (GET and POST)
+const LANG = &#x27;fr&#x27;; // &#x27;en&#x27; or &#x27;fr&#x27;
+const T = {
+  en: { title: &#x27;Delete my data&#x27;, ask: &#x27;Click the button to permanently delete the data we hold for&#x27;, btn: &#x27;Delete my data&#x27;, bad: &#x27;This link is invalid or has expired. Please send a new request.&#x27; },
+  fr: { title: &#x27;Supprimer mes données&#x27;, ask: &#x27;Cliquez sur le bouton pour supprimer définitivement les données que nous avons pour&#x27;, btn: &#x27;Supprimer mes données&#x27;, bad: &quot;Ce lien n&#x27;est pas valide ou a expiré. Merci d&#x27;envoyer une nouvelle demande.&quot; },
+}[LANG];
+const esc = s =&gt; String(s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, c =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c]));
+const page = inner =&gt; &#x27;&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width&quot;&gt;&lt;title&gt;&#x27; + esc(T.title) + &#x27;&lt;/title&gt;&lt;body style=&quot;font-family:sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem&quot;&gt;&#x27; + inner + &#x27;&lt;/body&gt;&#x27;;
+const posted = $json.body &amp;&amp; typeof $json.body === &#x27;object&#x27; &amp;&amp; String($json.body.go) === &#x27;1&#x27;;
+const src = posted ? $json.body : ($json.query || {});
+const email = String(src.e || &#x27;&#x27;).trim().toLowerCase().slice(0, 254);
+const exp = Number(src.x), sig = String(src.s || &#x27;&#x27;).toLowerCase();
+const now = Math.floor(Date.now() / 1000);
+const valid = /^[^\s@&lt;&gt;&quot;&#x27;,;]+@[^\s@&lt;&gt;&quot;&#x27;,;]+\.[a-z]{2,}$/i.test(email) &amp;&amp; /^[a-f0-9]{64}$/.test(sig)
+  &amp;&amp; Number.isInteger(exp) &amp;&amp; exp &gt;= now &amp;&amp; exp &lt;= now + 49 * 3600;
+if (!valid) return { json: { action: &#x27;reject&#x27;, html: page(&#x27;&lt;p&gt;&#x27; + esc(T.bad) + &#x27;&lt;/p&gt;&#x27;) } };
+if (!posted) {
+  // GET (the click in the email, or a mail scanner opening the link): only show a button, never delete
+  const hidden = [&#x27;e&#x27;, &#x27;x&#x27;, &#x27;s&#x27;].map((k, i) =&gt; &#x27;&lt;input type=&quot;hidden&quot; name=&quot;&#x27; + k + &#x27;&quot; value=&quot;&#x27; + esc([email, exp, sig][i]) + &#x27;&quot;&gt;&#x27;).join(&#x27;&#x27;);
+  return { json: { action: &#x27;show&#x27;, html: page(&#x27;&lt;h1&gt;&#x27; + esc(T.title) + &#x27;&lt;/h1&gt;&lt;p&gt;&#x27; + esc(T.ask) + &#x27; &lt;strong&gt;&#x27; + esc(email) + &#x27;&lt;/strong&gt;.&lt;/p&gt;&lt;form method=&quot;post&quot;&gt;&#x27; + hidden + &#x27;&lt;input type=&quot;hidden&quot; name=&quot;go&quot; value=&quot;1&quot;&gt;&lt;button type=&quot;submit&quot;&gt;&#x27; + esc(T.btn) + &#x27;&lt;/button&gt;&lt;/form&gt;&#x27;) } };
+}
+return { json: { action: &#x27;erase&#x27;, email, exp, sig, payload: email + &#x27;|&#x27; + exp } };</code></pre>
+<ul><li><strong>Switch</strong> sur <code>{{ $json.action }}</code>. Pour <code>show</code> et <code>reject</code> : <strong>Respond to Webhook</strong>, réponse Text <code>{{ $json.html }}</code>, en-tête <code>Content-Type: text/html; charset=utf-8</code> (code 400 pour reject).</li><li>Pour <code>erase</code> : un nœud <strong>Crypto</strong> avec les mêmes réglages et le même secret, mais nom de propriété <code>calcSig</code>, puis le nœud Code <strong>Check signature</strong> :</li></ul>
+<pre><code>// n8n Code node &quot;Check signature&quot; (Run Once for Each Item), after Crypto node (HMAC SHA256 hex of payload -&gt; calcSig)
+const LANG = &#x27;fr&#x27;;
+const T = {
+  en: { done: &#x27;Your request is confirmed. Your data is being deleted now.&#x27;, bad: &#x27;This link is invalid or has expired. Please send a new request.&#x27; },
+  fr: { done: &#x27;Votre demande est confirmée. Vos données sont en cours de suppression.&#x27;, bad: &quot;Ce lien n&#x27;est pas valide ou a expiré. Merci d&#x27;envoyer une nouvelle demande.&quot; },
+}[LANG];
+const page = t =&gt; &#x27;&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width&quot;&gt;&lt;body style=&quot;font-family:sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem&quot;&gt;&lt;p&gt;&#x27; + t + &#x27;&lt;/p&gt;&lt;/body&gt;&#x27;;
+const got = String($json.sig || &#x27;&#x27;), want = String($json.calcSig || &#x27;&#x27;).toLowerCase();
+let diff = want.length === 64 &amp;&amp; got.length === want.length ? 0 : 1;
+for (let i = 0; i &lt; Math.min(got.length, want.length); i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+if (diff) return { json: { ok: false, html: page(T.bad) } };
+return { json: { ok: true, email: $json.email, ref: got.slice(0, 12), html: page(T.done) } };</code></pre>
+<ul><li><strong>IF</strong> <code>{{ $json.ok }}</code>. Les deux branches commencent par un Respond to Webhook qui envoie <code>{{ $json.html }}</code>. n8n continue d'exécuter les nœuds après la réponse : la branche vraie enchaîne sur la suppression.</li></ul>
+<h2>Étape 3 : supprimer les lignes</h2><ul><li><strong>Google Sheets → Get Row(s)</strong> sur l'onglet des prospects, sans filtre, et dans les réglages du nœud activez <em>Always Output Data</em>. La recherche se fait dans le code, car les e-mails dans un tableau ont souvent des majuscules ou des espaces.</li><li>Nœud Code <strong>Rows to delete</strong> (<em>Run Once for All Items</em>). Mettez dans <code>COL</code> l'en-tête de votre colonne e-mail :</li></ul>
+<pre><code>// n8n Code node &quot;Rows to delete&quot; (Run Once for All Items), after Google Sheets &quot;Get Row(s)&quot; (no filter, Always Output Data on)
+const COL = &#x27;email&#x27;; // your email column header (case does not matter)
+const target = String($(&#x27;Check signature&#x27;).first().json.email || &#x27;&#x27;).trim().toLowerCase();
+const ref = $(&#x27;Check signature&#x27;).first().json.ref;
+const nums = new Set();
+for (const it of $input.all()) {
+  const r = it.json || {};
+  const key = Object.keys(r).find(k =&gt; k.trim().toLowerCase() === COL);
+  if (!target || !key || String(r[key]).trim().toLowerCase() !== target) continue;
+  const n = Number(r.row_number);
+  if (Number.isInteger(n) &amp;&amp; n &gt;= 2) nums.add(n);
+}
+// bottom row first, so each delete leaves the row numbers above it unchanged
+return [...nums].sort((a, b) =&gt; b - a).map(n =&gt; ({ json: { row_number: n, ref } }));</code></pre>
+<ul><li><strong>Google Sheets → Delete Rows or Columns</strong> : supprimer des <em>Rows</em>, numéro de ligne de départ <code>{{ $json.row_number }}</code>, nombre de lignes <code>1</code>. Les lignes arrivent de la plus basse à la plus haute : supprimer la ligne 9 ne décale pas les lignes 5 et 3, donc ce sont bien les bonnes qui partent. Essayez une fois sur une copie du tableau.</li><li>Nœud Code <strong>Erasure log</strong> (<em>Run Once for All Items</em>), puis <strong>Google Sheets → Append Row</strong> dans un onglet <code>erasure_log</code> :</li></ul>
+<pre><code>// n8n Code node &quot;Erasure log&quot; (Run Once for All Items), after Google Sheets &quot;Delete Rows&quot;; then Sheets Append to tab erasure_log
+const rows = $(&#x27;Rows to delete&#x27;).all();
+return [{ json: { erased_at: new Date().toISOString(), rows_deleted: rows.length, ref: rows.length ? rows[0].json.ref : &#x27;&#x27; } }];</code></pre>
+<p>Le journal garde la date, le nombre de lignes et une courte référence tirée de la signature, pas l'e-mail : le journal lui-même ne contient aucune donnée de contact.</p>
+<h2>Bon à savoir</h2><ul><li><strong>Testé</strong> dans Node sur 28 cas : e-mails valides, invalides et absents, limite de 3 par jour et sa fenêtre de 24 h, GET qui n'efface jamais (même avec <code>go=1</code> dans l'URL), liens expirés, liens datés trop loin, signatures abîmées, e-mail ou date modifiés, mauvais secret, sortie Crypto absente, signature en majuscules ou minuscules, lignes avec majuscules ou espaces, e-mails ressemblants (<code>sara@x.com.au</code> est gardé), ligne d'en-tête protégée, doublons, suppression de bas en haut sur un tableau modèle, et journal sans e-mail. Pas exécuté dans un vrai n8n avec un vrai tableau : testez d'abord avec votre propre adresse sur une copie.</li><li>Le tableau n'est sans doute pas le seul endroit : supprimez aussi la personne dans votre messagerie, votre CRM, votre outil d'e-mailing et vos exports, ou notez pourquoi vous devez garder quelque chose (par exemple les factures).</li><li>Une liste d'exclusion (« ne plus contacter ») peut garder l'e-mail si la personne s'est aussi opposée à la prospection ; c'est une décision à part, voir <a href="inscription-newsletter-brevo-consentement-rgpd-n8n.html">inscriptions avec consentement</a>.</li><li>Pour les prospects simplement anciens, ajoutez l'<a href="rgpd-anonymiser-anciens-prospects-google-sheets-n8n.html">anonymisation automatique des anciens prospects</a>. Protégez le formulaire de demande contre les robots : <a href="securiser-webhook-formulaire-n8n.html">sécuriser un webhook de formulaire</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
