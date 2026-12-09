@@ -1,0 +1,91 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérifier le score reCAPTCHA v3 dans n8n avant de répondre aux prospects</title><meta name="description" content="Utilisez le score reCAPTCHA v3 dans n8n : jeton à l&#x27;envoi, requête siteverify, nœud Code testé avec accepter / vérifier / refuser (action, domaine, 2 minutes, échec fermé), aiguillage Switch et réglage du seuil."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/verifier-score-recaptcha-v3-formulaire-n8n.html">
+<meta property="og:title" content="Vérifier le score reCAPTCHA v3 dans n8n avant de répondre aux prospects"><meta property="og:description" content="Utilisez le score reCAPTCHA v3 dans n8n : jeton à l&#x27;envoi, requête siteverify, nœud Code testé avec accepter / vérifier / refuser (action, domaine, 2 minutes, échec fermé), aiguillage Switch et réglage du seuil."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"V\u00e9rifier le score reCAPTCHA v3 dans n8n avant de r\u00e9pondre aux prospects","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Vérifier le score reCAPTCHA v3 dans n8n avant de répondre aux prospects</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>reCAPTCHA v3</strong> est invisible : pas de puzzle, pas de case à cocher. Google renvoie à la place un <strong>score</strong> de 0,0 (très probablement un robot) à 1,0 (très probablement un humain) à chaque envoi de formulaire. Excellent pour la conversion, mais c'est votre workflow n8n qui doit décider. Un score faible ignoré envoie quand même votre réponse automatique à un robot ; un seuil trop strict fait perdre de vrais prospects sans bruit. Ce guide vérifie le score dans n8n avec <strong>trois issues</strong> au lieu de deux : répondre, garder pour une vérification humaine, ou refuser.</p>
+<h2>Le principe</h2><ol><li>La page demande un jeton à Google au moment de l'envoi et le transmet avec le prospect dans <code>g-recaptcha-response</code> à un <strong>Webhook</strong> n8n.</li><li>Un nœud <strong>HTTP Request</strong> envoie le jeton à l'API siteverify de Google.</li><li>Un nœud <strong>Code</strong> juge la réponse : succès, score, action, domaine, âge.</li><li>Un nœud <strong>Switch</strong> envoie <code>accept</code> vers la réponse automatique, <code>review</code> vers votre tableur avec un drapeau, <code>reject</code> vers une erreur 403.</li></ol>
+<h2>Étape 1 : obtenir une clé v3</h2><p>Dans la console d'administration reCAPTCHA (<code>google.com/recaptcha/admin</code>), créez une clé de type <strong>score (v3)</strong> et ajoutez votre domaine. Google rattache désormais les clés reCAPTCHA à des projets Google Cloud : la console peut vous demander d'en choisir ou d'en créer un ; l'offre gratuite suffit pour un formulaire de contact, mais vérifiez les limites actuelles de Google. Vous obtenez une <strong>site key</strong> (publique) et une <strong>secret key</strong> (uniquement dans n8n). Une clé v2 ne marche pas ici : elle ne renvoie pas de score.</p>
+<h2>Étape 2 : le formulaire</h2><p>Contrairement à la case v2, la v3 ne remplit aucun champ toute seule. Demandez le jeton à l'envoi (il expire au bout de deux minutes, ne le demandez donc jamais au chargement de la page) :</p>
+<pre><code>&lt;script src=&quot;https://www.google.com/recaptcha/api.js?render=YOUR_SITE_KEY&quot;&gt;&lt;/script&gt;
+
+&lt;form id=&quot;lead&quot; action=&quot;https://your-n8n.example.com/webhook/lead&quot; method=&quot;POST&quot;&gt;
+  &lt;input name=&quot;name&quot; required&gt;
+  &lt;input name=&quot;email&quot; type=&quot;email&quot; required&gt;
+  &lt;textarea name=&quot;message&quot;&gt;&lt;/textarea&gt;
+  &lt;input type=&quot;hidden&quot; name=&quot;g-recaptcha-response&quot;&gt;
+  &lt;button type=&quot;submit&quot;&gt;Send&lt;/button&gt;
+&lt;/form&gt;
+&lt;script&gt;
+document.getElementById(&#x27;lead&#x27;).addEventListener(&#x27;submit&#x27;, function (e) {
+  e.preventDefault();
+  var form = this;
+  grecaptcha.ready(function () {
+    grecaptcha.execute(&#x27;YOUR_SITE_KEY&#x27;, {action: &#x27;contact&#x27;}).then(function (token) {
+      form.elements[&#x27;g-recaptcha-response&#x27;].value = token;
+      form.submit();
+    });
+  });
+});
+&lt;/script&gt;</code></pre>
+<p>Utilisez un nom d'action court comme <code>contact</code> ; le nœud Code le vérifie, pour qu'un jeton obtenu sur votre page de connexion ne serve pas sur le formulaire de contact. Si vous envoyez déjà en JavaScript (voir <a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML vers n8n</a>), ajoutez le jeton à votre <code>FormData</code> au lieu d'appeler <code>form.submit()</code>.</p>
+<h2>Étape 3 : Webhook et siteverify</h2><ul><li><strong>Webhook</strong> : méthode POST, <strong>Respond : Using 'Respond to Webhook' Node</strong>.</li><li><strong>HTTP Request</strong> : POST <code>https://www.google.com/recaptcha/api/siteverify</code>, Body Content Type <strong>Form Urlencoded</strong>, <code>secret</code> = votre clé secrète, <code>response</code> = <code>{{ $json.body['g-recaptcha-response'] }}</code>. Options → Response → <strong>Never Error</strong>, pour qu'un problème réseau arrive au nœud Code et bloque le prospect (échec fermé).</li></ul><p>Nous avons appelé l'API avant d'écrire ce guide : un faux jeton renvoie <code>success: false</code> avec <code>invalid-input-response</code>, et la réponse n'a pas signalé <code>invalid-input-secret</code> alors que la clé était fausse elle aussi. Ne comptez donc pas sur un code d'erreur pour détecter une mauvaise clé secrète : faites un vrai envoi de test après la mise en place. La clé de test publique de Google est une clé v2 : sa réponse est un succès sans score, que le nœud Code traite comme une erreur de configuration.</p>
+<h2>Étape 4 : juger le score</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) :</p>
+<pre><code>// Judge the Google reCAPTCHA v3 siteverify answer (Code node, Run Once for Each Item).
+// Input: the HTTP Request node output. Original lead: the Webhook node (rename if yours differs).
+const ACCEPT_SCORE = 0.5;     // Google&#x27;s suggested starting threshold; tune it from your own scores
+const REVIEW_SCORE = 0.3;     // between REVIEW and ACCEPT: keep the lead, no auto-reply, a human checks it
+const ALLOWED_HOSTNAMES = []; // e.g. [&#x27;example.com&#x27;, &#x27;www.example.com&#x27;]; empty = skip check
+const EXPECTED_ACTION = &#x27;contact&#x27;; // must match grecaptcha.execute(..., {action: &#x27;contact&#x27;})
+const MAX_AGE_SECONDS = 120;  // v3 tokens expire after two minutes
+
+const v = $json || {};
+let lead = {};
+try { const w = $(&#x27;Webhook&#x27;).item.json; lead = w.body || w; } catch (e) { lead = {}; }
+const codes = Array.isArray(v[&#x27;error-codes&#x27;]) ? v[&#x27;error-codes&#x27;].map(String) : [];
+const REASONS = {
+  &#x27;missing-input-response&#x27;: &#x27;no_token&#x27;, &#x27;invalid-input-response&#x27;: &#x27;bad_token&#x27;,
+  &#x27;timeout-or-duplicate&#x27;: &#x27;expired_or_reused&#x27;, &#x27;missing-input-secret&#x27;: &#x27;config_error&#x27;,
+  &#x27;invalid-input-secret&#x27;: &#x27;config_error&#x27;, &#x27;bad-request&#x27;: &#x27;config_error&#x27;
+};
+const score = typeof v.score === &#x27;number&#x27; ? v.score : null;
+let reason = &#x27;ok&#x27;;
+if (v.success !== true) {
+  reason = codes.length ? (REASONS[codes[0]] || &#x27;rejected&#x27;) : &#x27;verify_failed&#x27;;
+} else {
+  const host = String(v.hostname || &#x27;&#x27;).toLowerCase();
+  const ts = Date.parse(v.challenge_ts || &#x27;&#x27;);
+  const age = (Date.now() - ts) / 1000;
+  if (score === null) reason = &#x27;no_score&#x27;; // a v2 or Enterprise key answered: wrong key type
+  else if (ALLOWED_HOSTNAMES.length &amp;&amp; !ALLOWED_HOSTNAMES.map(h =&gt; h.toLowerCase()).includes(host)) reason = &#x27;wrong_hostname&#x27;;
+  else if (EXPECTED_ACTION &amp;&amp; v.action !== EXPECTED_ACTION) reason = &#x27;wrong_action&#x27;;
+  else if (isNaN(ts) || age &gt; MAX_AGE_SECONDS || age &lt; -60) reason = &#x27;expired_or_reused&#x27;;
+  else if (score &lt; REVIEW_SCORE) reason = &#x27;low_score&#x27;;
+  else if (score &lt; ACCEPT_SCORE) reason = &#x27;review&#x27;;
+}
+const decision = reason === &#x27;ok&#x27; ? &#x27;accept&#x27; : reason === &#x27;review&#x27; ? &#x27;review&#x27; : &#x27;reject&#x27;;
+const ourFault = [&#x27;config_error&#x27;, &#x27;verify_failed&#x27;, &#x27;no_score&#x27;].includes(reason);
+const { [&#x27;g-recaptcha-response&#x27;]: _t1, recaptchaToken: _t2, ...cleanLead } = lead;
+return { json: {
+  decision,               // accept → auto-reply; review → save + notify, no auto-reply; reject → stop
+  reason,
+  score,
+  status: decision === &#x27;reject&#x27; ? (ourFault ? 503 : 403) : 200,
+  errorCodes: codes,
+  hostname: v.hostname || &#x27;&#x27;,
+  lead: cleanLead
+} };</code></pre>
+<ul><li><code>accept</code> : score ≥ 0,5, le seuil de départ conseillé par Google.</li><li><code>review</code> : score entre 0,3 et 0,5. De vraies personnes en VPN, sur un navigateur anti-pistage ou un appareil neuf tombent souvent ici. Gardez le prospect, sautez la réponse automatique, prévenez un humain.</li><li><code>reject</code> : score sous 0,3, jeton invalide ou réutilisé, mauvaise action ou mauvais domaine, jeton de plus de 120 secondes. Statut <strong>403</strong> quand c'est le jeton du visiteur, <strong>503</strong> quand c'est votre configuration (mauvais type de clé, Google injoignable), pour que vous le remarquiez.</li></ul><p>Le jeton est retiré de <code>lead</code>. Si votre déclencheur ne s'appelle pas <em>Webhook</em>, modifiez <code>$('Webhook')</code>. Testé dans Node sur 14 cas (scores élevé, au seuil, moyen et nul, jetons invalides ou rejoués, erreur de clé, réponse vide, vraie réponse de la clé de test v2, mauvaise action, liste de domaines, horodatage ancien ou absent, nœud Webhook absent, score en texte). Pas encore exécuté dans un workflow n8n réel avec une vraie clé v3 : faites-vous un envoi et regardez le score.</p>
+<h2>Étape 5 : aiguiller</h2><ul><li><strong>Switch</strong> sur <code>{{ $json.decision }}</code>.</li><li><code>accept</code> → Respond to Webhook 200 (ou redirection vers votre page merci) → votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a> avec <code>$json.lead</code>.</li><li><code>review</code> → Respond 200 aussi (le visiteur ne voit aucune différence) → enregistrement dans votre <a href="crm-google-sheets-prospects-n8n.html">tableur de prospects</a> avec le statut <em>à vérifier</em> et le score, puis une <a href="alerte-telegram-prospect-chaud-n8n.html">alerte Telegram</a>. Répondez à la main si c'est un vrai prospect.</li><li><code>reject</code> → Respond to Webhook avec le code <code>{{ $json.status }}</code>. Rien d'autre ne s'exécute.</li></ul>
+<h2>Régler le seuil</h2><p>Notez le score de chaque prospect pendant deux semaines. Si de vrais prospects tombent souvent en <em>review</em>, baissez <code>ACCEPT_SCORE</code> à 0,4 ; si du spam passe, montez-le. Gardez le <a href="bloquer-spam-formulaire-contact-n8n.html">pot de miel et le filtre de contenu</a> après ce nœud : un humain qui colle du spam obtient un bon score. Si vous préférez un widget qui donne un résultat clair réussi/échoué sans score, voyez <a href="verifier-cloudflare-turnstile-formulaire-n8n.html">Cloudflare Turnstile dans n8n</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
