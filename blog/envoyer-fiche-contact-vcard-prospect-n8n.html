@@ -1,0 +1,77 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enregistrer chaque prospect dans votre téléphone en un geste : fiche vCard (.vcf) avec n8n</title><meta name="description" content="Créez une fiche vCard 3.0 pour chaque prospect du formulaire avec n8n et joignez-la à votre alerte e-mail ou Telegram : nœud Code testé (prénom/nom, téléphone, échappement, lignes repliées à 75 octets)."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/envoyer-fiche-contact-vcard-prospect-n8n.html">
+<meta property="og:title" content="Enregistrer chaque prospect dans votre téléphone en un geste : fiche vCard (.vcf) avec n8n"><meta property="og:description" content="Créez une fiche vCard 3.0 pour chaque prospect du formulaire avec n8n et joignez-la à votre alerte e-mail ou Telegram : nœud Code testé (prénom/nom, téléphone, échappement, lignes repliées à 75 octets)."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Enregistrer chaque prospect dans votre t\u00e9l\u00e9phone en un geste : fiche vCard (.vcf) avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Enregistrer chaque prospect dans votre téléphone en un geste : fiche vCard (.vcf) avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Quand un prospect rappelle, vous voulez voir son nom sur l'écran du téléphone, pas un numéro inconnu. Saisir chaque prospect à la main dans vos contacts prend du temps et crée des fautes. Avec n8n, vous pouvez joindre une <strong>fiche contact vCard (.vcf)</strong> toute prête à l'alerte que vous recevez déjà : un geste sur le téléphone et le contact est enregistré, avec le message du prospect dans les notes. Aucun compte Google ou Apple à connecter dans n8n.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à n8n (Webhook ou autre déclencheur).</li><li>Un nœud <strong>Code</strong> construit un fichier vCard 3.0 et le place dans une propriété binaire nommée <code>contact</code>.</li><li>Votre e-mail d'alerte (nœud Gmail ou Send Email) ou votre message Telegram transporte le fichier en pièce jointe.</li><li>Sur le téléphone, touchez la pièce jointe .vcf puis <em>Créer un contact</em> (iPhone) ou <em>Importer</em> / <em>Ajouter aux contacts</em> (Android).</li></ol>
+<h2>Étape 1 : le nœud Code</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// n8n Code node, mode &quot;Run Once for Each Item&quot;: turns one lead into a vCard 3.0 (.vcf) file you can save to your phone.
+const b = $json.body || $json;
+const clean = v =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, &#x27;&#x27;).trim();
+const pick = (...keys) =&gt; { for (const k of keys) { const v = clean(b[k]); if (v) return v; } return &#x27;&#x27;; };
+const esc = s =&gt; s.replace(/\\/g, &#x27;\\\\&#x27;).replace(/;/g, &#x27;\\;&#x27;).replace(/,/g, &#x27;\\,&#x27;).replace(/\r?\n|\r/g, &#x27;\\n&#x27;);
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+function fold(line) { // max 75 octets per line, continuation lines start with a space
+  const out = []; let cur = &#x27;&#x27;, len = 0;
+  for (const ch of line) {
+    const n = Buffer.byteLength(ch, &#x27;utf8&#x27;);
+    if (len + n &gt; (out.length ? 74 : 75)) { out.push(cur); cur = &#x27;&#x27;; len = 0; }
+    cur += ch; len += n;
+  }
+  out.push(cur);
+  return out.join(&#x27;\r\n &#x27;);
+}
+
+const first = pick(&#x27;first_name&#x27;, &#x27;firstName&#x27;, &#x27;prenom&#x27;);
+const last = pick(&#x27;last_name&#x27;, &#x27;lastName&#x27;, &#x27;nom_famille&#x27;);
+const full = pick(&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;) || [first, last].filter(Boolean).join(&#x27; &#x27;);
+let given = first, family = last;
+if (!given &amp;&amp; !family &amp;&amp; full) { const p = full.split(/\s+/); family = p.length &gt; 1 ? p.pop() : &#x27;&#x27;; given = p.join(&#x27; &#x27;); }
+const rawEmail = pick(&#x27;email&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;).toLowerCase();
+const email = /^[^\s@&lt;&gt;()[\]&quot;,;:]+@[^\s@&lt;&gt;()[\]&quot;,;:]+\.[a-z]{2,}$/i.test(rawEmail) ? rawEmail : &#x27;&#x27;;
+let phone = pick(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;mobile&#x27;).replace(/[^\d+]/g, &#x27;&#x27;);
+if (phone.startsWith(&#x27;00&#x27;)) phone = &#x27;+&#x27; + phone.slice(2);
+if (phone.replace(/\D/g, &#x27;&#x27;).length &lt; 6) phone = &#x27;&#x27;;
+if (!email &amp;&amp; !phone) return { json: { ...$json, vcardError: &#x27;no valid email or phone&#x27; } };
+
+const fn = cut(full || email || phone, 100);
+const company = pick(&#x27;company&#x27;, &#x27;societe&#x27;, &#x27;entreprise&#x27;);
+const source = pick(&#x27;source&#x27;, &#x27;utm_source&#x27;) || &#x27;website&#x27;;
+const message = cut(pick(&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;), 1000);
+const now = new Date();
+const note = &#x27;Lead from &#x27; + source + &#x27; on &#x27; + now.toISOString().slice(0, 10) + (message ? &#x27;\n&#x27; + message : &#x27;&#x27;);
+const lines = [
+  &#x27;BEGIN:VCARD&#x27;, &#x27;VERSION:3.0&#x27;,
+  &#x27;N:&#x27; + esc(cut(family, 60)) + &#x27;;&#x27; + esc(cut(given, 60)) + &#x27;;;;&#x27;,
+  &#x27;FN:&#x27; + esc(fn),
+  company &amp;&amp; &#x27;ORG:&#x27; + esc(cut(company, 100)),
+  phone &amp;&amp; &#x27;TEL;TYPE=CELL,VOICE:&#x27; + phone,
+  email &amp;&amp; &#x27;EMAIL;TYPE=INTERNET:&#x27; + email,
+  &#x27;NOTE:&#x27; + esc(note),
+  &#x27;CATEGORIES:Lead&#x27;,
+  &#x27;REV:&#x27; + now.toISOString().replace(/\.\d{3}/, &#x27;&#x27;),
+  &#x27;END:VCARD&#x27;
+].filter(Boolean);
+const vcf = lines.map(fold).join(&#x27;\r\n&#x27;) + &#x27;\r\n&#x27;;
+const slug = fn.normalize(&#x27;NFD&#x27;).replace(/[\u0300-\u036f]/g, &#x27;&#x27;).toLowerCase().replace(/[^a-z0-9]+/g, &#x27;-&#x27;).replace(/^-|-$/g, &#x27;&#x27;).slice(0, 40) || &#x27;lead&#x27;;
+return {
+  json: { ...$json, vcardName: fn, vcardFile: slug + &#x27;.vcf&#x27; },
+  binary: { contact: { data: Buffer.from(vcf, &#x27;utf8&#x27;).toString(&#x27;base64&#x27;), mimeType: &#x27;text/vcard&#x27;, fileName: slug + &#x27;.vcf&#x27; } }
+};</code></pre>
+<p>Ce qu'il fait :</p><ul><li>Lit les noms de champs courants en anglais et en français : <code>name</code>, <code>full_name</code>, <code>nom</code>, ou <code>first_name</code>/<code>prenom</code> + <code>last_name</code> ; <code>email</code>/<code>courriel</code> ; <code>phone</code>/<code>tel</code>/<code>mobile</code> ; <code>company</code>/<code>societe</code> ; <code>message</code> ; <code>source</code>/<code>utm_source</code>. Il accepte aussi le prospect dans <code>body</code>, comme l'envoie le nœud Webhook.</li><li>Sépare un nom complet en prénom et nom (dernier mot = nom) pour un classement correct.</li><li>Garde du téléphone les chiffres et le <code>+</code>, remplace <code>00</code> par <code>+</code> et écarte les numéros de moins de 6 chiffres. Si vos prospects tapent des numéros locaux, normalisez-les d'abord : <a href="normaliser-numeros-telephone-prospects-n8n.html">normaliser les numéros de téléphone</a>.</li><li>Ajoute l'e-mail seulement s'il semble valide, la société, une note « Lead from <em>source</em> on <em>date</em> » suivie du message (coupé à 1 000 caractères) et la catégorie <code>Lead</code>. Traduisez la note dans le code si besoin.</li><li>Échappe virgules, points-virgules, barres obliques inverses et retours à la ligne : un visiteur ne peut ni casser le fichier ni injecter un second contact. Les lignes longues sont repliées à 75 octets comme l'exige le format vCard.</li><li>Sans e-mail valide ni téléphone, aucun fichier n'est créé et <code>vcardError</code> est renseigné : ajoutez un nœud <strong>IF</strong> sur ce champ pour ignorer ces prospects.</li></ul>
+<p>Testé sous Node sur cinq cas (prospect complet avec téléphone <code>00212</code> et société contenant virgule et point-virgule, nom français en deux champs avec accents et message de 1 500 caractères, prospect sans coordonnées utilisables, tentative d'injection par retour à la ligne, prospect avec e-mail seul). Le fichier suit le format vCard 3.0, importé par les contacts iPhone et Android. Pas encore testé à l'import sur chaque modèle de téléphone.</p>
+<h2>Étape 2 : le joindre à l'alerte</h2><ul><li><strong>Nœud Gmail</strong> (Send) : dans <em>Options</em>, <em>Attachments</em>, indiquez la propriété <code>contact</code>.</li><li><strong>Nœud Send Email</strong> (SMTP) : mettez <em>Attachments</em> à <code>contact</code>.</li><li><strong>Nœud Telegram</strong> : opération <em>Send Document</em>, <em>Binary File</em> activé, champ <code>contact</code>. Touchez le fichier dans Telegram pour l'ouvrir dans vos contacts.</li></ul>
+<p>Le nom du fichier reprend celui du prospect (par exemple <code>lea-dupont-eluard.vcf</code>) : vous savez de qui il s'agit avant de l'ouvrir.</p>
+<h2>Bon à savoir</h2><ul><li>Envoyez l'alerte <em>après</em> la réponse instantanée au prospect, pour ne jamais retarder le client.</li><li>Le fichier contient des données personnelles (RGPD) : envoyez-le uniquement à votre propre boîte ou messagerie, et supprimez les contacts devenus inutiles.</li><li>Vous préférez une synchronisation automatique sans geste ? Enregistrez le prospect directement dans <a href="enregistrer-prospects-contacts-google-n8n.html">Google Contacts</a>.</li><li>Une notification sur le téléphone en plus ? Voir l'<a href="notification-push-ntfy-nouveau-prospect-n8n.html">alerte push gratuite ntfy</a>. Un appel à caler ? Envoyez une <a href="envoyer-invitation-agenda-ics-prospect-n8n.html">invitation agenda .ics</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
