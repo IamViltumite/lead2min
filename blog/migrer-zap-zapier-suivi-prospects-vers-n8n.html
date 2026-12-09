@@ -1,0 +1,60 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Migrer un Zap Zapier de suivi des prospects vers n8n (pas à pas, sans perte)</title><meta name="description" content="Passez votre Zap de suivi des prospects sur n8n : correspondance de chaque étape Zapier avec un nœud n8n, aplatissement des données du webhook avec un nœud Code testé, puis bascule sans risque avec le Zap en secours."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/migrer-zap-zapier-suivi-prospects-vers-n8n.html">
+<meta property="og:title" content="Migrer un Zap Zapier de suivi des prospects vers n8n (pas à pas, sans perte)"><meta property="og:description" content="Passez votre Zap de suivi des prospects sur n8n : correspondance de chaque étape Zapier avec un nœud n8n, aplatissement des données du webhook avec un nœud Code testé, puis bascule sans risque avec le Zap en secours."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Migrer un Zap Zapier de suivi des prospects vers n8n (pas \u00e0 pas, sans perte)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Migrer un Zap Zapier de suivi des prospects vers n8n (pas à pas, sans perte)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Un Zap de suivi des prospects (formulaire → réponse → tableur → alerte) fait partie des plus simples à passer sur n8n, et une fois sur n8n vous ne comptez plus les tâches : un n8n auto-hébergé n'a pas de limite d'exécutions. Le piège n'est pas la logique mais les données : votre Zap voyait des champs bien à plat, alors que le nœud Webhook de n8n reçoit la requête brute avec des objets imbriqués. Ce guide donne une migration pas à pas et un nœud Code testé qui aplatit les données pour que votre ancien mappage de champs reste lisible.</p>
+<h2>Étape 1 : lister ce que fait vraiment le Zap</h2><p>Ouvrez le Zap et notez chaque étape, dans l'ordre. La plupart des Zaps de prospects se traduisent un pour un :</p><ul><li><strong>Webhooks by Zapier (Catch Hook)</strong> → nœud <strong>Webhook</strong> de n8n (méthode POST).</li><li><strong>Filter</strong> → nœud <strong>If</strong>.</li><li><strong>Paths</strong> → nœud <strong>Switch</strong>.</li><li><strong>Formatter</strong> (texte, nombres, dates) → <strong>Edit Fields (Set)</strong> ou un nœud <strong>Code</strong>.</li><li><strong>Delay</strong> → nœud <strong>Wait</strong>.</li><li>Gmail, Google Sheets, Slack, Telegram… → le nœud n8n du même nom (vous reconnectez le compte une fois dans les identifiants n8n).</li></ul><p>Notez aussi les noms exacts des champs utilisés à chaque étape (par exemple <em>Email</em>, <em>Phone</em>, <em>Data Message</em>) : ils serviront à l'étape 3.</p>
+<h2>Étape 2 : créer le Webhook et capter un vrai prospect</h2><p>Ajoutez un nœud <strong>Webhook</strong>, méthode POST, et copiez son <strong>Test URL</strong>. Cliquez sur <em>Listen for test event</em>, puis envoyez une soumission test depuis votre formulaire vers cette URL (temporairement, ou avec une copie du formulaire). n8n affiche exactement ce qui est arrivé : les champs sont dans <code>body</code> pour un POST, ou <code>query</code> pour un GET, et les données imbriquées restent imbriquées.</p>
+<h2>Étape 3 : aplatir les données comme les voyait votre Zap</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) juste après le Webhook et collez :</p>
+<pre><code>// Makes an n8n Webhook item look like what your Zap received: one flat level of fields.
+// Nested objects become parent__child keys; lists of plain values become &quot;a, b, c&quot;.
+// Lists of objects get an index: items__0__name, items__1__name.
+const SEP = &#x27;__&#x27;;     // separator between levels
+const MAX_DEPTH = 6;  // deeper data is kept as JSON text
+const clean = s =&gt; String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;);
+
+function flatten(value, prefix, out, depth) {
+  if (value === null || value === undefined) { if (prefix) out[prefix] = &#x27;&#x27;; return out; }
+  if (Array.isArray(value)) {
+    if (value.every(v =&gt; v === null || typeof v !== &#x27;object&#x27;)) {
+      out[prefix] = value.filter(v =&gt; v != null &amp;&amp; v !== &#x27;&#x27;).map(clean).join(&#x27;, &#x27;);
+    } else if (depth &gt;= MAX_DEPTH) {
+      out[prefix] = JSON.stringify(value);
+    } else {
+      value.forEach((v, i) =&gt; flatten(v, prefix + SEP + i, out, depth + 1));
+    }
+    return out;
+  }
+  if (typeof value === &#x27;object&#x27;) {
+    if (depth &gt;= MAX_DEPTH) { out[prefix] = JSON.stringify(value); return out; }
+    for (const [k, v] of Object.entries(value)) {
+      const key = String(k).trim().replace(/\s+/g, &#x27;_&#x27;);
+      flatten(v, prefix ? prefix + SEP + key : key, out, depth + 1);
+    }
+    return out;
+  }
+  out[prefix] = typeof value === &#x27;string&#x27; ? clean(value).trim() : value;
+  return out;
+}
+
+// The Webhook node puts form fields in body (POST) or query (GET); headers are left out.
+const src = $json.body &amp;&amp; typeof $json.body === &#x27;object&#x27; &amp;&amp; Object.keys($json.body).length
+  ? $json.body
+  : ($json.query &amp;&amp; typeof $json.query === &#x27;object&#x27; ? $json.query : $json);
+
+return { json: flatten(src, &#x27;&#x27;, {}, 0) };</code></pre>
+<p>Ce qu'il fait :</p><ul><li>Prend les champs du formulaire dans <code>body</code>, sinon <code>query</code>, pour que les en-têtes et données techniques ne polluent pas votre tableur.</li><li>Met les objets imbriqués à un seul niveau : <code>contact.phone</code> devient <code>contact__phone</code>. Les espaces dans les noms deviennent des tirets bas (<code>First Name</code> → <code>First_Name</code>).</li><li>Joint les listes de valeurs simples en un texte : <code>["acheteur","paris"]</code> → <code>acheteur, paris</code>. Les listes d'objets sont numérotées : <code>answers__0__q</code>, <code>answers__1__q</code>.</li><li>Supprime les espaces en trop et les caractères de contrôle, transforme les valeurs vides en texte vide, et garde les données très profondes (plus de 6 niveaux) en texte JSON au lieu de créer des centaines de colonnes.</li></ul><p>Testé dans Node sur six cas (POST imbriqué avec listes de valeurs et d'objets, requête GET, élément direct, espaces et caractères de contrôle, données très profondes, liste vide). Zapier affiche parfois les champs autrement (libellés comme <em>Contact Phone</em>) : faites correspondre par le sens, pas par l'orthographe exacte.</p><p>Reconstruisez ensuite chaque étape avec le nœud n8n du tableau de l'étape 1, en utilisant <code>{{ $json.email }}</code>, <code>{{ $json.contact__phone }}</code>, etc.</p>
+<h2>Étape 4 : basculer sans risque</h2><ol><li>Activez le workflow n8n et copiez la <strong>Production URL</strong> du Webhook (la Test URL ne fonctionne que pendant l'écoute dans l'éditeur).</li><li>Envoyez deux ou trois prospects test à l'URL de production et vérifiez chaque sortie : réponse reçue, ligne ajoutée, alerte envoyée.</li><li>Remplacez l'URL du hook Zapier dans votre formulaire par l'URL de production n8n.</li><li><strong>Désactivez le Zap, ne le supprimez pas</strong>, pendant une à deux semaines : en cas de problème, vous remettez l'ancien formulaire en une minute.</li><li>Ajoutez un <a href="alerte-erreur-workflow-n8n-prospects.html">workflow d'erreur</a> pour être alerté d'un échec, comme les e-mails d'erreur de Zapier.</li></ol>
+<h2>Bon à savoir</h2><ul><li>Ne faites pas tourner les deux systèmes sur le même prospect en même temps, sinon il reçoit deux réponses : <a href="eviter-double-reponse-automatique-formulaire-n8n.html">éviter la double réponse</a>.</li><li>Protégez la nouvelle URL publique : <a href="securiser-webhook-formulaire-n8n.html">sécuriser le webhook du formulaire</a>.</li><li>Formulaire HTML simple ? <a href="formulaire-html-vers-webhook-n8n.html">Formulaire HTML vers webhook n8n</a>.</li><li>Auto-héberger n8n est gratuit, mais vous entretenez le serveur (mises à jour, sauvegardes). n8n Cloud est payant ; comparez avec votre facture Zapier avant de décider.</li><li>Ne gardez que les données utiles au suivi (RGPD).</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
