@@ -1,0 +1,70 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérifier Cloudflare Turnstile dans n8n avant de répondre aux prospects du formulaire</title><meta name="description" content="Bloquez les envois de robots avant votre réponse automatique n8n : widget Cloudflare Turnstile gratuit, requête siteverify, nœud Code testé (échec fermé, contrôles domaine/action/âge, 403 ou 503), aiguillage IF."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/verifier-cloudflare-turnstile-formulaire-n8n.html">
+<meta property="og:title" content="Vérifier Cloudflare Turnstile dans n8n avant de répondre aux prospects du formulaire"><meta property="og:description" content="Bloquez les envois de robots avant votre réponse automatique n8n : widget Cloudflare Turnstile gratuit, requête siteverify, nœud Code testé (échec fermé, contrôles domaine/action/âge, 403 ou 503), aiguillage IF."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"V\u00e9rifier Cloudflare Turnstile dans n8n avant de r\u00e9pondre aux prospects du formulaire","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Vérifier Cloudflare Turnstile dans n8n avant de répondre aux prospects du formulaire</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Les robots adorent les formulaires de contact publics, et chaque faux envoi qui arrive dans n8n déclenche une réponse automatique à un inconnu et pollue votre fichier de prospects. <strong>Cloudflare Turnstile</strong> est une alternative gratuite au CAPTCHA, respectueuse de la vie privée : le widget donne un jeton à chaque vrai visiteur, et votre serveur le vérifie auprès de Cloudflare. Votre site n'a pas besoin de passer par le réseau Cloudflare. Le piège : le widget seul ne protège rien. Un robot peut envoyer n'importe quelle chaîne directement à votre webhook, donc n8n doit vérifier le jeton <em>avant</em> de répondre.</p>
+<h2>Le principe</h2><ol><li>Le formulaire envoie le prospect et un champ caché <code>cf-turnstile-response</code> à un <strong>Webhook</strong> n8n.</li><li>Un nœud <strong>HTTP Request</strong> transmet ce jeton à l'API siteverify de Cloudflare.</li><li>Un nœud <strong>Code</strong> juge la réponse (succès, domaine, action, âge) et retire le jeton du prospect.</li><li>Un nœud <strong>IF</strong> ne continue vers la réponse automatique que pour les humains ; le reste reçoit une erreur 403.</li></ol>
+<h2>Étape 1 : créer le widget</h2><p>Dans le tableau de bord Cloudflare, ouvrez <strong>Turnstile → Add widget</strong>, ajoutez votre domaine et copiez la <strong>site key</strong> (publique) et la <strong>secret key</strong> (à garder privée). Placez le widget dans votre formulaire :</p>
+<pre><code>&lt;script src=&quot;https://challenges.cloudflare.com/turnstile/v0/api.js&quot; async defer&gt;&lt;/script&gt;
+
+&lt;form action=&quot;https://your-n8n.example.com/webhook/lead&quot; method=&quot;POST&quot;&gt;
+  &lt;input name=&quot;name&quot; required&gt;
+  &lt;input name=&quot;email&quot; type=&quot;email&quot; required&gt;
+  &lt;textarea name=&quot;message&quot;&gt;&lt;/textarea&gt;
+  &lt;div class=&quot;cf-turnstile&quot; data-sitekey=&quot;YOUR_SITE_KEY&quot; data-action=&quot;contact&quot;&gt;&lt;/div&gt;
+  &lt;button type=&quot;submit&quot;&gt;Send&lt;/button&gt;
+&lt;/form&gt;</code></pre>
+<p>Quand le visiteur réussit la vérification, le widget ajoute le champ caché <code>cf-turnstile-response</code> au formulaire. Si vous envoyez en JavaScript (voir <a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML vers n8n</a>), envoyez tout le formulaire avec <code>new FormData(form)</code> pour inclure le jeton.</p>
+<h2>Étape 2 : réglages du Webhook</h2><p>Réglez le nœud Webhook en <strong>POST</strong> et <strong>Respond : Using 'Respond to Webhook' Node</strong>, pour pouvoir répondre 403 aux robots.</p>
+<h2>Étape 3 : appeler siteverify</h2><p>Ajoutez un nœud <strong>HTTP Request</strong> :</p><ul><li>Méthode <code>POST</code>, URL <code>https://challenges.cloudflare.com/turnstile/v0/siteverify</code>.</li><li>Body Content Type <strong>Form Urlencoded</strong>, paramètres <code>secret</code> = votre clé secrète et <code>response</code> = <code>{{ $json.body['cf-turnstile-response'] }}</code>. <code>remoteip</code> est facultatif ; ignorez-le si vous ne savez pas quel en-tête contient la vraie IP du visiteur derrière votre proxy.</li><li>Options → Response → <strong>Never Error</strong>, pour qu'un problème réseau arrive au nœud suivant, qui bloque alors le prospect (échec fermé) au lieu de s'arrêter en silence.</li></ul><p>Nous avons vérifié l'API avec les clés de test publiées par Cloudflare : <code>1x0000000000000000000000000000000AA</code> réussit toujours (domaine <code>example.com</code>), <code>2x0000000000000000000000000000000AA</code> échoue toujours avec <code>invalid-input-response</code>. Utilisez-les pendant la mise en place, puis passez à votre vraie clé.</p>
+<h2>Étape 4 : juger la réponse</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) et collez :</p>
+<pre><code>// Judge the Cloudflare Turnstile siteverify answer (Code node, Run Once for Each Item).
+// Input: the HTTP Request node output. Original lead: the Webhook node (rename if yours differs).
+const ALLOWED_HOSTNAMES = []; // e.g. [&#x27;example.com&#x27;, &#x27;www.example.com&#x27;]; empty = skip check (needed with test keys)
+const EXPECTED_ACTION = &#x27;&#x27;;   // e.g. &#x27;contact&#x27; if your widget sets data-action; empty = skip check
+const MAX_AGE_SECONDS = 300;  // Turnstile tokens are valid 5 minutes
+
+const v = $json || {};
+let lead = {};
+try { const w = $(&#x27;Webhook&#x27;).item.json; lead = w.body || w; } catch (e) { lead = {}; }
+const codes = Array.isArray(v[&#x27;error-codes&#x27;]) ? v[&#x27;error-codes&#x27;].map(String) : [];
+const REASONS = {
+  &#x27;missing-input-response&#x27;: &#x27;no_token&#x27;, &#x27;invalid-input-response&#x27;: &#x27;bad_token&#x27;,
+  &#x27;timeout-or-duplicate&#x27;: &#x27;expired_or_reused&#x27;, &#x27;missing-input-secret&#x27;: &#x27;config_error&#x27;,
+  &#x27;invalid-input-secret&#x27;: &#x27;config_error&#x27;, &#x27;bad-request&#x27;: &#x27;config_error&#x27;, &#x27;internal-error&#x27;: &#x27;retry_later&#x27;
+};
+let reason = &#x27;ok&#x27;;
+if (v.success !== true) {
+  reason = codes.length ? (REASONS[codes[0]] || &#x27;rejected&#x27;) : &#x27;verify_failed&#x27;;
+} else {
+  const host = String(v.hostname || &#x27;&#x27;).toLowerCase();
+  const ts = Date.parse(v.challenge_ts || &#x27;&#x27;);
+  const age = (Date.now() - ts) / 1000;
+  if (ALLOWED_HOSTNAMES.length &amp;&amp; !ALLOWED_HOSTNAMES.map(h =&gt; h.toLowerCase()).includes(host)) reason = &#x27;wrong_hostname&#x27;;
+  else if (EXPECTED_ACTION &amp;&amp; v.action !== EXPECTED_ACTION) reason = &#x27;wrong_action&#x27;;
+  else if (isNaN(ts) || age &gt; MAX_AGE_SECONDS || age &lt; -60) reason = &#x27;expired_or_reused&#x27;;
+}
+const { [&#x27;cf-turnstile-response&#x27;]: _token, ...cleanLead } = lead;
+return { json: {
+  human: reason === &#x27;ok&#x27;,
+  reason,
+  status: reason === &#x27;ok&#x27; ? 200 : (reason === &#x27;config_error&#x27; || reason === &#x27;retry_later&#x27; || reason === &#x27;verify_failed&#x27; ? 503 : 403),
+  errorCodes: codes,
+  hostname: v.hostname || &#x27;&#x27;,
+  lead: cleanLead
+} };</code></pre>
+<p>Il échoue fermé : pas de réponse, réponse invalide ou <code>success: false</code> = pas de réponse automatique. Il traduit les codes d'erreur de Cloudflare en <code>reason</code> courte (<code>no_token</code>, <code>bad_token</code>, <code>expired_or_reused</code>, <code>config_error</code>…) et en statut : <strong>403</strong> quand le jeton du visiteur est mauvais, <strong>503</strong> quand le problème vient de chez vous (mauvaise clé, Cloudflare injoignable), pour que vous le remarquiez. Si <code>ALLOWED_HOSTNAMES</code> ou <code>EXPECTED_ACTION</code> sont remplis, il refuse aussi les jetons obtenus sur un autre site ou un autre formulaire. Il refuse les vérifications de plus de 300 secondes, la durée de vie documentée par Cloudflare. Le prospect revient dans <code>lead</code>, sans le jeton. Si votre déclencheur ne s'appelle pas <em>Webhook</em>, modifiez <code>$('Webhook')</code>.</p><p>Testé dans Node sur 10 cas (succès avec clé de test, jetons invalide, absent, rejoué et expiré, mauvaise clé, réponse vide, contrôles domaine et action, code d'erreur inconnu, nœud Webhook absent). Pas encore exécuté dans un workflow n8n réel : envoyez d'abord votre formulaire une fois avec les clés de test.</p>
+<h2>Étape 5 : aiguiller</h2><ul><li><strong>IF</strong> <code>{{ $json.human }}</code> vrai → <strong>Respond to Webhook</strong> (200 ou redirection vers votre page merci) → votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a>, avec <code>$json.lead</code>.</li><li>Faux → <strong>Respond to Webhook</strong> avec le code <code>{{ $json.status }}</code> et un court texte du type « Merci de refaire la vérification ». Rien d'autre ne s'exécute.</li></ul>
+<h2>Bon à savoir</h2><ul><li>Les jetons sont prévus pour un seul usage ; Cloudflare précise que la détection de réutilisation n'est pas instantanée partout, donc <a href="eviter-double-reponse-automatique-formulaire-n8n.html">dédoublonnez aussi les doubles envois</a>.</li><li>Turnstile arrête les robots, pas les humains qui collent du spam. Gardez le <a href="bloquer-spam-formulaire-contact-n8n.html">pot de miel et le filtre de contenu</a> après lui, et la <a href="securiser-webhook-formulaire-n8n.html">protection du webhook</a> pour limiter le débit.</li><li>Ne mettez jamais la clé secrète dans votre page ou le formulaire ; elle ne vit que dans n8n.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
