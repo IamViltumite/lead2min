@@ -1,0 +1,85 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webhook Fillout vers n8n : prospects propres, réponses lisibles, secret partagé, sans doublon</title><meta name="description" content="Transformez les réponses Fillout (webhooks inclus dans l&#x27;offre gratuite) en prospects propres dans n8n : questions en nom, e-mail, téléphone, consentement et UTM, secret partagé car Fillout ne signe pas ses webhooks, submissionId contre les doublons. Un nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/webhook-formulaire-fillout-vers-n8n-prospect.html">
+<meta property="og:title" content="Webhook Fillout vers n8n : prospects propres, réponses lisibles, secret partagé, sans doublon"><meta property="og:description" content="Transformez les réponses Fillout (webhooks inclus dans l&#x27;offre gratuite) en prospects propres dans n8n : questions en nom, e-mail, téléphone, consentement et UTM, secret partagé car Fillout ne signe pas ses webhooks, submissionId contre les doublons. Un nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Webhook Fillout vers n8n : prospects propres, r\u00e9ponses lisibles, secret partag\u00e9, sans doublon","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Webhook Fillout vers n8n : prospects propres, réponses lisibles, secret partagé, sans doublon</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>Fillout</strong> inclut les webhooks dans son offre gratuite (1 000 réponses par mois). Chaque réponse arrive en JSON avec un <code>submissionId</code>, une liste <code>questions</code> (chacune avec <code>name</code>, <code>type</code> et <code>value</code>), des <code>urlParameters</code> et des <code>calculations</code>. Ce n'est pas encore un prospect prêt pour un CRM. Ce guide en fait un prospect à plat dans n8n (<code>name</code>, <code>email</code>, <code>phone</code>, <code>company</code>, <code>message</code>, <code>consent</code>, chaque réponse par son libellé, paramètres UTM), ajoute un secret partagé car Fillout ne signe pas ses webhooks, et garde l'ID de réponse contre les doublons. Un nœud Code, testé sur 20 cas.</p>
+<h2>Principe</h2><ol><li>Fillout envoie chaque réponse vers un <strong>Webhook</strong> n8n.</li><li>Le nœud Code <em>Fillout to lead</em> vérifie le secret, lit les questions et renvoie un prospect à plat.</li><li>Vous l'envoyez où vous voulez : réponse automatique, feuille, CRM, alerte.</li></ol>
+<h2>Étape 1 : le webhook</h2><ul><li>Dans n8n, ajoutez un nœud <strong>Webhook</strong>, méthode <code>POST</code>, <em>Respond: Immediately</em>. Copiez l'URL de production : Fillout n'accepte qu'une URL publique en <code>https</code> (pas localhost) et ne suit pas les redirections.</li><li>Dans Fillout, ouvrez le formulaire, cliquez <strong>Integrate</strong>, puis <strong>Webhook</strong>. Collez l'URL, cliquez <strong>Test</strong>, puis <strong>Finish setup</strong>, et publiez le formulaire. Les vraies réponses utilisent la dernière version publiée.</li></ul>
+<h2>Étape 2 (conseillée) : un secret partagé</h2><p>Fillout ne documente aucune signature : quiconque trouve votre URL peut envoyer de faux prospects. Choisissez une longue valeur aléatoire et mettez-la dans <code>SECRET</code> du nœud Code. Puis ajoutez <code>?token=VOTRE_VALEUR</code> à la fin de l'URL du webhook dans Fillout, ou, en mode <em>Advanced</em> de Fillout, un en-tête <code>Authorization</code> = <code>Bearer VOTRE_VALEUR</code>. Attention : le mode Advanced remplace la réponse complète par votre propre corps à plat (paires clé/valeur) ; le nœud lit aussi cette forme. Autres options : <a href="securiser-webhook-formulaire-n8n.html">sécuriser un webhook de formulaire</a>.</p>
+<h2>Étape 3 : transformer la réponse en prospect</h2><p>Nœud Code nommé <strong>Fillout to lead</strong> (<em>Run Once for Each Item</em>) :</p>
+<pre><code>// Optional: same long random value as the Authorization header (Bearer ...) or ?token= in Fillout. Empty = no check.
+const SECRET = &#x27;&#x27;;
+
+const req = $json.body !== undefined ? $json : { headers: {}, query: {}, body: $json };
+const headers = req.headers || {}, query = req.query || {};
+if (SECRET) {
+  const auth = String(headers.authorization || &#x27;&#x27;);
+  if (auth !== &#x27;Bearer &#x27; + SECRET &amp;&amp; String(query.token || &#x27;&#x27;) !== SECRET) return { json: { ok: false, reason: &#x27;bad_token&#x27; } };
+}
+let b = req.body || {};
+if (typeof b === &#x27;string&#x27;) { try { b = JSON.parse(b); } catch (e) { b = {}; } }
+if (b.submission &amp;&amp; typeof b.submission === &#x27;object&#x27;) b = b.submission;
+
+const clean = s =&gt; String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, &#x27;&#x27;).replace(/[ \t]+/g, &#x27; &#x27;).trim();
+function text(v) {
+  if (v === null || v === undefined) return &#x27;&#x27;;
+  if (Array.isArray(v)) return v.map(text).filter(Boolean).join(&#x27;, &#x27;);
+  if (typeof v === &#x27;object&#x27;) {
+    if (v.url) return clean(v.url);
+    const addr = [&#x27;address&#x27;, &#x27;address2&#x27;, &#x27;city&#x27;, &#x27;zipCode&#x27;, &#x27;state&#x27;, &#x27;country&#x27;].map(k =&gt; v[k]).filter(x =&gt; x);
+    if (addr.length) return clean(addr.join(&#x27;, &#x27;));
+    if (v.firstName || v.lastName) return clean([v.firstName, v.lastName].filter(Boolean).join(&#x27; &#x27;));
+    return Object.values(v).map(text).filter(Boolean).join(&#x27;, &#x27;);
+  }
+  return clean(v);
+}
+
+// Full submission (questions list) or Advanced mode flat body
+let qs;
+if (Array.isArray(b.questions)) qs = b.questions.map(q =&gt; ({ name: clean(q.name || q.id || &#x27;&#x27;), type: String(q.type || &#x27;&#x27;), raw: q.value }));
+else qs = Object.entries(b).filter(([k]) =&gt; !/^(submissionId|submissionTime|lastUpdatedAt|calculations|urlParameters)$/.test(k))
+  .map(([k, v]) =&gt; ({ name: clean(k), type: &#x27;&#x27;, raw: v }));
+
+const answers = {};
+for (const q of qs) { q.val = text(q.raw); if (q.name &amp;&amp; q.val) answers[q.name] = q.val; }
+const find = (typeRe, nameRe, not) =&gt; {
+  const q = qs.find(q =&gt; q.val &amp;&amp; ((typeRe &amp;&amp; typeRe.test(q.type)) || nameRe.test(q.name)) &amp;&amp; !(not &amp;&amp; not.test(q.name)));
+  return q ? q.val : &#x27;&#x27;;
+};
+const COMPANY = /company|soci[ée]t[ée]|entreprise|business|organi[sz]ation/i;
+const lead = {
+  ok: true, reason: &#x27;&#x27;,
+  submissionId: String(b.submissionId || &#x27;&#x27;),
+  submittedAt: String(b.submissionTime || &#x27;&#x27;),
+  email: find(/email/i, /e-?mail|courriel/i).toLowerCase(),
+  phone: find(/phone/i, /phone|t[ée]l[ée]phone|mobile|whatsapp|\btel\b/i),
+  company: find(null, COMPANY),
+  name: find(null, /^(full ?name|name|your name|nom|nom complet|votre nom)\b/i, /company|soci[ée]t[ée]|entreprise|business|organi[sz]ation|famille|first|last|surname|pr[ée]nom/i)
+    || [find(null, /first ?name|pr[ée]nom/i), find(null, /last ?name|^nom de famille|surname/i)].filter(Boolean).join(&#x27; &#x27;)
+    || find(null, /name|nom/i, COMPANY),
+  message: find(/LongAnswer/i, /message|help|besoin|project|projet|details|d[ée]tails|comment/i).slice(0, 2000),
+  consent: qs.some(q =&gt; /consent|agree|accept|rgpd|gdpr|privacy|confidentialit/i.test(q.name)
+    &amp;&amp; (q.raw === true || (q.val &amp;&amp; !/^(false|no|non|0)$/i.test(q.val)))),
+  answers,
+  params: Object.fromEntries((b.urlParameters || []).filter(p =&gt; p &amp;&amp; p.name &amp;&amp; p.value).map(p =&gt; [p.name, String(p.value)])),
+  calculations: Object.fromEntries((b.calculations || []).filter(c =&gt; c &amp;&amp; c.name).map(c =&gt; [c.name, c.value]))
+};
+if (!lead.email) { lead.ok = false; lead.reason = &#x27;no_email&#x27;; }
+else if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(lead.email)) { lead.ok = false; lead.reason = &#x27;invalid_email&#x27;; }
+return { json: lead };</code></pre>
+<ul><li><strong>Réponses lisibles.</strong> Les listes (cases à cocher, multi-sélection) deviennent <code>Web, SEO</code>, les fichiers leurs URL, les adresses une ligne, les noms <code>Prénom Nom</code>. Les réponses vides sont ignorées.</li><li><strong>Champs du prospect par type et libellé.</strong> E-mail et téléphone viennent du type de question ou de libellés comme <em>E-mail</em>, <em>Courriel</em>, <em>Téléphone</em>. Le nom vient de <em>Nom</em> / <em>Nom complet</em>, ou prénom + nom de famille ; <em>Nom de l'entreprise</em> va dans <code>company</code>, jamais dans <code>name</code>.</li><li><strong>Consentement.</strong> Une question dont le libellé parle de consentement, d'accepter, de confidentialité ou de RGPD donne <code>consent: true</code> seulement si elle est cochée ou remplie (pas <em>Non</em>).</li><li><strong>Champs cachés et scores.</strong> Les paramètres d'URL (UTM, ref) vont dans <code>params</code>, les calculs dans <code>calculations</code>.</li><li><strong>Entrée invalide.</strong> <code>ok: false</code> avec <code>reason</code> <code>bad_token</code>, <code>no_email</code> ou <code>invalid_email</code>. Ajoutez un nœud <strong>IF</strong> sur <code>ok</code> ensuite.</li></ul>
+<h2>Étape 4 : pas de doublon</h2><p>Fillout envoie chaque webhook une seule fois et ne relance pas de lui-même, mais vous pouvez cliquer <em>Retry integration</em> sur une réponse en échec dans Results, et ce renvoi ne doit pas créer un second prospect. Utilisez <code>submissionId</code> comme clé unique : dans Google Sheets, <em>Append or Update Row</em> sur une colonne <code>submissionId</code> (voir le <a href="google-sheets-crm-prospects-n8n.html">CRM de prospects Google Sheets</a>) ; dans une base, une colonne unique. Voir aussi : <a href="eviter-double-reponse-automatique-formulaire-n8n.html">éviter les doubles réponses automatiques</a>.</p>
+<p>Testé dans Node sur 20 cas (réponse complète avec texte, e-mail, téléphone, réponse longue, cases à cocher, liste vide, fichier, adresse, note, consentement coché/décoché/vide, paramètres d'URL et calculs ; corps en texte ou enveloppé ; libellés français avec prénom et nom ; entreprise non prise comme nom ; corps à plat du mode Advanced ; secret dans l'en-tête, dans <code>?token=</code>, faux ou absent ; e-mail invalide ou absent et JSON cassé). Fillout ne publie pas les noms exacts de <code>type</code> ni la forme des valeurs de chaque type de question : le nœud lit donc les valeurs selon leur forme, pas selon le type. Pas exécuté sur un vrai formulaire Fillout : envoyez une réponse de test et regardez l'exécution n8n.</p>
+<h2>Ensuite</h2><p>Envoyez au prospect votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a> et recevez une alerte avec <a href="lien-whatsapp-repondre-prospect-n8n.html">un lien de réponse WhatsApp</a>. Vous utilisez Tally ? Voir le <a href="webhook-formulaire-tally-vers-n8n-prospect.html">guide Tally</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
