@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Migrate a Make.com lead scenario to n8n (modules, functions, safe switch)</title><meta name="description" content="Move your Make.com lead scenario to n8n: map each Make module to an n8n node, replace ifempty, trim, lower, capitalize and formatDate with one tested Code node, then switch over safely."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/migrate-make-com-lead-scenario-to-n8n.html">
+<meta property="og:title" content="Migrate a Make.com lead scenario to n8n (modules, functions, safe switch)"><meta property="og:description" content="Move your Make.com lead scenario to n8n: map each Make module to an n8n node, replace ifempty, trim, lower, capitalize and formatDate with one tested Code node, then switch over safely."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Migrate a Make.com lead scenario to n8n (modules, functions, safe switch)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Migrate a Make.com lead scenario to n8n (modules, functions, safe switch)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>A Make.com scenario that answers new leads (webhook → clean the fields → reply → sheet → alert) moves to n8n almost module for module, and a self-hosted n8n does not count operations. What takes time is the mapping: in Make, every field is cleaned inline with functions like <code>ifempty()</code>, <code>trim()</code>, <code>lower()</code> or <code>formatDate()</code>, spread across modules. This guide maps each Make module to its n8n node and gives one tested Code node that does that cleanup in one place.</p>
+<h2>Step 1: map the modules</h2><ul><li><strong>Webhooks › Custom webhook</strong> → n8n <strong>Webhook</strong> node (method POST).</li><li><strong>Router</strong> + filters on each route → <strong>Switch</strong> node (or <strong>If</strong> for two routes).</li><li><strong>Filter</strong> between modules → <strong>If</strong> node.</li><li><strong>Iterator</strong> → usually nothing: n8n already runs each item separately; use <strong>Split Out</strong> when one lead holds a list you want as separate items.</li><li><strong>Array aggregator</strong> → <strong>Aggregate</strong> node.</li><li><strong>Set variable</strong> / inline functions → <strong>Edit Fields (Set)</strong> or the <strong>Code</strong> node below.</li><li><strong>Sleep</strong> → <strong>Wait</strong> node.</li><li><strong>Data store</strong> → a Google Sheet, or n8n's own data table if your version has it.</li><li>Gmail, Google Sheets, Slack, Telegram… → the n8n node of the same name (reconnect the account once in n8n credentials).</li></ul>
+<h2>Step 2: catch one real lead</h2><p>Add a <strong>Webhook</strong> node, method POST, click <em>Listen for test event</em> and send one test submission to its <strong>Test URL</strong>. Make showed you parsed fields directly; n8n puts them inside <code>body</code> (POST) or <code>query</code> (GET).</p>
+<h2>Step 3: replace the Make functions with one Code node</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) after the Webhook and paste:</p>
+<pre><code>// Replaces the Make.com mapping functions most lead scenarios use
+// (ifempty, trim, lower, capitalize, formatDate, replace) in one n8n Code node.
+// Edit FIELDS: output name -&gt; list of possible input names (first non-empty wins, like ifempty).
+const FIELDS = {
+  name:    [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;Name&#x27;, &#x27;Full Name&#x27;],
+  email:   [&#x27;email&#x27;, &#x27;Email&#x27;, &#x27;e-mail&#x27;],
+  phone:   [&#x27;phone&#x27;, &#x27;Phone&#x27;, &#x27;tel&#x27;, &#x27;mobile&#x27;],
+  message: [&#x27;message&#x27;, &#x27;Message&#x27;, &#x27;comments&#x27;],
+  source:  [&#x27;utm_source&#x27;, &#x27;source&#x27;],
+};
+const DEFAULTS = { source: &#x27;website&#x27; };  // like ifempty(x; &quot;website&quot;)
+
+const src = $json.body &amp;&amp; typeof $json.body === &#x27;object&#x27; &amp;&amp; Object.keys($json.body).length
+  ? $json.body
+  : ($json.query &amp;&amp; typeof $json.query === &#x27;object&#x27; &amp;&amp; Object.keys($json.query).length ? $json.query : $json);
+
+const text = v =&gt; (v === null || v === undefined) ? &#x27;&#x27; : String(v).replace(/\s+/g, &#x27; &#x27;).trim();
+const pick = keys =&gt; { for (const k of keys) { const t = text(src[k]); if (t) return t; } return &#x27;&#x27;; };
+const capitalize = s =&gt; s.toLowerCase().replace(/(^|[\s&#x27;-])(\p{L})/gu, (m, a, b) =&gt; a + b.toUpperCase());
+
+const out = {};
+for (const [field, keys] of Object.entries(FIELDS)) out[field] = pick(keys) || DEFAULTS[field] || &#x27;&#x27;;
+out.name = capitalize(out.name);                          // capitalize()
+out.email = out.email.toLowerCase();                      // lower()
+out.phone = out.phone.replace(/[^\d+]/g, &#x27;&#x27;).replace(/(?!^)\+/g, &#x27;&#x27;); // replace(phone; /[^0-9+]/g; )
+const d = new Date();
+out.received_at = d.toISOString();                        // formatDate(now; ...)
+out.received_date = d.toISOString().slice(0, 10);         // YYYY-MM-DD (UTC)
+out.valid_email = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(out.email);
+return { json: out };</code></pre>
+<p>What it does, with the Make function it replaces:</p><ul><li><code>ifempty()</code>: each output field takes the first non-empty input among several possible names (<code>name</code>, <code>full_name</code>, <code>Full Name</code>…), with an optional default (<code>source</code> = <em>website</em>).</li><li><code>trim()</code>: removes extra spaces and line breaks inside every value.</li><li><code>capitalize()</code> on names, including compound names: <em>jean-PIERRE o'neil</em> → <em>Jean-Pierre O'Neil</em>.</li><li><code>lower()</code> on the email, and a simple format check in <code>valid_email</code> (route on it with an If node).</li><li><code>replace()</code> on the phone: keeps digits and one leading <code>+</code>.</li><li><code>formatDate(now)</code>: <code>received_at</code> (ISO time) and <code>received_date</code> (YYYY-MM-DD, UTC).</li></ul><p>Tested in Node on four cases (POST with labels and messy values, GET query, empty first choice with a fallback name, numbers as text). Edit <code>FIELDS</code> to match the field names you noted in Make. Then rebuild the next modules using <code>{{ $json.email }}</code>, <code>{{ $json.name }}</code> and so on.</p>
+<h2>Step 4: switch over safely</h2><ol><li>Activate the workflow and copy the Webhook's <strong>Production URL</strong>.</li><li>Send two or three test leads and check every output: reply, row, alert.</li><li>Replace the Make webhook URL in your form with the n8n production URL.</li><li><strong>Turn the scenario off, do not delete it</strong>, for a week or two, so you can switch back in a minute.</li><li>Add an <a href="n8n-error-workflow-alert-when-lead-workflow-fails.html">error workflow</a> to be told when a run fails.</li></ol>
+<h2>Good to know</h2><ul><li>Never run Make and n8n on the same lead at once: <a href="stop-duplicate-auto-replies-double-submit-n8n.html">avoid double replies</a>.</li><li>Protect the new public URL: <a href="secure-n8n-form-webhook.html">secure your n8n form webhook</a>.</li><li>Coming from Zapier instead? <a href="migrate-zapier-lead-follow-up-to-n8n.html">Migrate a Zapier lead follow-up to n8n</a>.</li><li>Want deeper checks? <a href="catch-lead-email-typos-n8n.html">Catch email typos</a> and <a href="clean-lead-names-auto-reply-n8n.html">clean lead names</a>.</li><li>Self-hosting n8n is free but you maintain the server; n8n Cloud is paid. Compare with your Make bill before deciding.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
