@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Post every new lead to Mattermost with n8n (incoming webhook)</title><meta name="description" content="Send each form lead to a Mattermost channel with n8n using an incoming webhook: setup, a tested Code node with Markdown escaping and @channel protection, HTTP Request settings."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/mattermost-new-lead-alert-n8n.html">
+<meta property="og:title" content="Post every new lead to Mattermost with n8n (incoming webhook)"><meta property="og:description" content="Send each form lead to a Mattermost channel with n8n using an incoming webhook: setup, a tested Code node with Markdown escaping and @channel protection, HTTP Request settings."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Post every new lead to Mattermost with n8n (incoming webhook)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Post every new lead to Mattermost with n8n (incoming webhook)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Mattermost is the open-source team chat many companies self-host to keep their data in-house. If your sales team works there, n8n can post every new form lead to a Mattermost channel within seconds through an <strong>incoming webhook</strong>: one URL, no bot account, no OAuth app.</p>
+<h2>How it works</h2><ol><li>Your form sends the lead to an n8n <strong>Webhook</strong> (or the trigger you already use).</li><li>A <strong>Code</strong> node turns the lead into a Mattermost message: a bold title line plus a colored attachment with the details.</li><li>An <strong>HTTP Request</strong> node posts it to the channel's webhook URL.</li></ol>
+<h2>Step 1: create the incoming webhook</h2><ol><li>A system admin checks that incoming webhooks are enabled (System Console, <em>Integrations</em>, <em>Integration Management</em>).</li><li>In Mattermost, open the product menu, then <em>Integrations</em>, <em>Incoming Webhooks</em>, <em>Add Incoming Webhook</em>.</li><li>Give it a title (for example <em>New leads</em>), pick the channel (for example <em>leads</em>), tick <em>Lock to this channel</em> if your version offers it, and save.</li><li>Copy the URL (it looks like <code>https://your-server/hooks/xxxxxxxx</code>). Treat it like a password: anyone with it can post in that channel.</li></ol><p>Incoming webhooks are part of the free self-hosted edition. Menu labels can move a little between Mattermost versions.</p>
+<h2>Step 2: build the message</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) after your trigger and paste:</p>
+<pre><code>// Builds a Mattermost incoming-webhook message (Markdown text + one attachment) for one lead.
+const HOT_SCORE = 70;
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+// Escape Markdown and break @mentions (@channel, @all, @here, @user) with a zero-width space.
+const md = s =&gt; s.replace(/[\\`*_~[\]()#&gt;|&lt;!+-]/g, c =&gt; &#x27;\\&#x27; + c).replace(/@(?=\w)/g, &#x27;@​&#x27;);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function mattermostMessage(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;) || &#x27;Unknown&#x27;;
+  const rawEmail = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const email = /^[^\s@&lt;&gt;()[\]]+@[^\s@&lt;&gt;()[\]]+\.[a-z]{2,}$/i.test(rawEmail) ? rawEmail : &#x27;&#x27;;
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]).replace(/[^\d+]/g, &#x27;&#x27;);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 500);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= HOT_SCORE;
+
+  const fields = [];
+  if (email) fields.push({ short: true, title: &#x27;Email&#x27;, value: `[${email}](mailto:${email})` });
+  if (phone) fields.push({ short: true, title: &#x27;Phone&#x27;, value: phone });
+  fields.push({ short: true, title: &#x27;Source&#x27;, value: md(cut(source, 80)) });
+  if (hasScore) fields.push({ short: true, title: &#x27;Score&#x27;, value: String(score) });
+
+  const title = (hot ? &#x27;:fire: **Hot lead:** &#x27; : &#x27;**New lead:** &#x27;) + md(cut(name, 80));
+  return {
+    text: title,
+    attachments: [{
+      fallback: (hot ? &#x27;Hot lead: &#x27; : &#x27;New lead: &#x27;) + cut(name, 80).replace(/@/g, &#x27;@​&#x27;),
+      color: hot ? &#x27;#d0021b&#x27; : &#x27;#2389d7&#x27;,
+      fields,
+      text: message ? message.split(/\r?\n/).map(l =&gt; &#x27;&gt; &#x27; + md(l)).join(&#x27;\n&#x27;) : &#x27;&#x27;,
+    }],
+  };
+}
+
+return { json: mattermostMessage($json) };</code></pre>
+<p>It reads common field names in English and French (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>). The title line gets a <code>:fire:</code> emoji and the attachment turns red when <code>score</code> is 70 or more (change <code>HOT_SCORE</code>). The email becomes a clickable mailto link only if it looks valid; the phone keeps only digits and <code>+</code>; the message is quoted and cut at 500 characters.</p>
+<p>Safety: everything the visitor typed is Markdown-escaped, so a lead cannot inject links, headings or bold text, and <code>@channel</code>, <code>@all</code>, <code>@here</code> or <code>@username</code> are broken with an invisible zero-width space, so a spammer cannot ping your whole team. Tested in Node on five cases (full hot lead with multi-line message, French split name with a 900-character message, empty lead, non-numeric score, mention and link injection attempt). Not yet tested against a live Mattermost server.</p>
+<p>Want a score? Add the <a href="lead-scoring-n8n-without-ai.html">rule-based lead scoring</a> node first.</p>
+<h2>Step 3: post to Mattermost</h2><p>Add an <strong>HTTP Request</strong> node: method <code>POST</code>, URL = your webhook URL, <em>Send Body</em> on, body type <em>JSON</em>, <em>Specify Body: Using JSON</em>, value:</p>
+<pre><code>{{ JSON.stringify($json) }}</code></pre>
+<p>Run a test: the message should appear in the channel within a few seconds. Store the URL in an n8n credential or environment variable rather than in plain text. If n8n and Mattermost run on the same private network, n8n can reach the internal URL directly.</p>
+<h2>Good to know</h2><ul><li>Want a custom bot name or avatar? Add <code>username</code> or <code>icon_url</code> to the JSON; an admin must first allow integrations to override usernames and profile pictures.</li><li>Send the alert <em>after</em> the instant reply to the lead, so a chat problem never delays the customer.</li><li>Filter spam first: <a href="block-contact-form-spam-n8n.html">block contact-form spam</a>.</li><li>Only post what the team needs in the channel; leave out sensitive data.</li><li>Other team chats: <a href="slack-new-lead-alert-n8n.html">Slack</a> · <a href="microsoft-teams-new-lead-alert-n8n.html">Teams</a> · <a href="google-chat-new-lead-alert-n8n.html">Google Chat</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
