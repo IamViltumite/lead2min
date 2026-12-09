@@ -1,0 +1,69 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Table de prospects Baserow avec n8n : créer ou mettre à jour par e-mail, sans doublon</title><meta name="description" content="Enregistrez les prospects d&#x27;un formulaire dans Baserow avec n8n sans doublon : jeton, filtre sur l&#x27;identifiant du champ Email, nœud Code testé qui crée ou met à jour (compteur, historique, statut chaud), POST/PATCH."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/table-prospects-baserow-n8n-sans-doublon.html">
+<meta property="og:title" content="Table de prospects Baserow avec n8n : créer ou mettre à jour par e-mail, sans doublon"><meta property="og:description" content="Enregistrez les prospects d&#x27;un formulaire dans Baserow avec n8n sans doublon : jeton, filtre sur l&#x27;identifiant du champ Email, nœud Code testé qui crée ou met à jour (compteur, historique, statut chaud), POST/PATCH."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Table de prospects Baserow avec n8n : cr\u00e9er ou mettre \u00e0 jour par e-mail, sans doublon","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Table de prospects Baserow avec n8n : créer ou mettre à jour par e-mail, sans doublon</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>Baserow</strong> est une base de données open source qui ressemble à un tableur, utilisable en ligne ou hébergée chez vous. C'est une bonne table de prospects gratuite pour n8n : vrais types de champs, vues par statut et API REST. Le piège, ce sont les doublons : si la même personne remplit votre formulaire trois fois, vous voulez une ligne avec un compteur et un historique, pas trois lignes que trois collègues rappellent. Ce guide retrouve la ligne existante par e-mail, puis la <strong>met à jour</strong> ou en <strong>crée</strong> une nouvelle, avec un nœud Code testé.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie vers un <strong>Webhook</strong> n8n (voir <a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML vers n8n</a>).</li><li>Un nœud <strong>HTTP Request</strong> demande à Baserow les lignes dont l'Email est celui du prospect.</li><li>Un nœud <strong>Code</strong> décide : <code>create</code> ou <code>update</code>, et prépare les champs.</li><li>Un nœud <strong>IF</strong> envoie vers un POST (nouvelle ligne) ou un PATCH (ligne existante).</li></ol>
+<h2>Étape 1 : la table</h2><p>Créez une table <em>Leads</em> avec ces champs (noms sensibles à la casse, le nœud Code les utilise) :</p>
+<table><tr><th>Nom du champ</th><th>Type</th></tr><tr><td>Name</td><td>Single line text (champ principal)</td></tr><tr><td>Email</td><td>Email</td></tr><tr><td>Phone</td><td>Single line text</td></tr><tr><td>Message</td><td>Long text (texte long)</td></tr><tr><td>Source</td><td>Single line text</td></tr><tr><td>Status</td><td>Single line text (New, Hot, Contacted, Won, Lost)</td></tr><tr><td>Contacts</td><td>Number</td></tr><tr><td>First seen / Last seen</td><td>Date, avec <em>Include time</em> activé</td></tr><tr><td>History</td><td>Long text (texte long)</td></tr></table>
+<p>Status est volontairement un texte simple : un champ à sélection unique demande des valeurs ou des identifiants d'options propres à chaque table, ce qui casse les copier-coller. Passez-le en sélection unique plus tard si vous voulez des pastilles de couleur, en vérifiant d'abord le format attendu dans la doc API de votre table.</p>
+<h2>Étape 2 : jeton et identifiant de champ</h2><ul><li>Dans Baserow, ouvrez <strong>Settings → Database tokens</strong> et créez un jeton pour votre espace avec les droits lecture et écriture sur la table. Gardez-le uniquement dans n8n.</li><li>Ouvrez la <strong>documentation API</strong> de la base (menu de la base). Notez l'<strong>identifiant de la table</strong> et l'<strong>identifiant du champ</strong> Email (de la forme <code>field_4567</code>). Le filtre ci-dessous utilise l'identifiant : le filtrage par nom de champ n'est pas pris en charge dans toutes les versions de Baserow.</li><li>Dans n8n, créez un identifiant <strong>Header Auth</strong> : nom <code>Authorization</code>, valeur <code>Token VOTRE_JETON</code>.</li></ul><p>Auto-hébergé ? Remplacez <code>https://api.baserow.io</code> par votre propre adresse. Nous n'avons pas vérifié les limites de lignes et de stockage de l'offre gratuite en ligne de Baserow pour ce guide : consultez leur page de tarifs avant de compter dessus pour une grosse liste.</p>
+<h2>Étape 3 : retrouver le prospect</h2><p>Nœud <strong>HTTP Request</strong> nommé <em>Find lead</em> : GET <code>https://api.baserow.io/api/database/rows/table/ID_TABLE/</code>, l'identifiant Header Auth, et ces paramètres :</p><ul><li><code>user_field_names</code> = <code>true</code></li><li><code>filter__field_4567__equal</code> = <code>{{ ($json.body.email || '').trim().toLowerCase() }}</code></li><li><code>size</code> = <code>5</code></li></ul><p>Les e-mails sont enregistrés en minuscules, une égalité exacte suffit. Important : quand la valeur du filtre est vide, Baserow ignore le filtre et renvoie des lignes quelconques. C'est pourquoi le nœud Code compare lui-même l'e-mail et ne fait jamais confiance au premier résultat.</p>
+<h2>Étape 4 : décider</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) :</p>
+<pre><code>// Decide create vs update for a Baserow lead table (Code node, Run Once for Each Item).
+// Input: the HTTP Request &quot;Find lead&quot; output (Baserow list rows, user_field_names=true).
+// Original lead: the Webhook node (rename $(&#x27;Webhook&#x27;) if yours differs).
+const HOT_WORDS = [&#x27;urgent&#x27;, &#x27;today&#x27;, &#x27;asap&#x27;, &quot;aujourd&#x27;hui&quot;, &#x27;rapidement&#x27;, &#x27;budget&#x27;];
+const HISTORY_MAX = 5000; // characters kept in the History long-text field
+
+let lead = {};
+try { const w = $(&#x27;Webhook&#x27;).item.json; lead = w.body || w; } catch (e) { lead = {}; }
+const clean = (v, max) =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, &#x27;&#x27;).trim().slice(0, max);
+const email = clean(lead.email, 254).toLowerCase();
+const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const name = clean(lead.name, 120);
+const phone = clean(lead.phone, 40);
+const message = clean(lead.message, 2000);
+const source = clean(lead.source || lead.utm_source || &#x27;website&#x27;, 80);
+const now = new Date().toISOString();
+const hot = HOT_WORDS.some(w =&gt; message.toLowerCase().includes(w));
+const line = `[${now.slice(0, 16).replace(&#x27;T&#x27;, &#x27; &#x27;)} UTC] ${source}: ${message || &#x27;(no message)&#x27;}`;
+
+// Never trust the filter alone: an empty filter value makes Baserow ignore the filter.
+const rows = Array.isArray(($json || {}).results) ? $json.results : [];
+const match = validEmail ? rows.find(r =&gt; String(r.Email || &#x27;&#x27;).trim().toLowerCase() === email) : null;
+
+if (!match) {
+  return { json: { action: &#x27;create&#x27;, rowId: null, email: validEmail ? email : &#x27;&#x27;, fields: {
+    Name: name, Email: validEmail ? email : &#x27;&#x27;, Phone: phone, Message: message, Source: source,
+    Status: hot ? &#x27;Hot&#x27; : &#x27;New&#x27;, Contacts: 1, &#x27;First seen&#x27;: now, &#x27;Last seen&#x27;: now, History: line
+  } } };
+}
+const old = String(match.History || &#x27;&#x27;);
+let history = old ? line + &#x27;\n&#x27; + old : line;
+if (history.length &gt; HISTORY_MAX) history = history.slice(0, HISTORY_MAX);
+const fields = {
+  Message: message || String(match.Message || &#x27;&#x27;),
+  Contacts: (Number(match.Contacts) || 1) + 1,
+  &#x27;Last seen&#x27;: now,
+  History: history
+};
+if (name &amp;&amp; !match.Name) fields.Name = name;   // fill gaps, never overwrite what you edited by hand
+if (phone &amp;&amp; !match.Phone) fields.Phone = phone;
+if (hot &amp;&amp; match.Status !== &#x27;Won&#x27; &amp;&amp; match.Status !== &#x27;Lost&#x27;) fields.Status = &#x27;Hot&#x27;;
+return { json: { action: &#x27;update&#x27;, rowId: match.id, email, fields } };</code></pre>
+<ul><li>Nouvel e-mail (ou pas d'e-mail valide) : <code>create</code> avec Status <em>New</em> ou <em>Hot</em> (mots-clés), Contacts 1, première/dernière visite, une ligne d'historique.</li><li>E-mail connu : <code>update</code> avec Contacts + 1, Last seen, le nouveau message en haut de History (limité à 5 000 caractères). Il remplit un Nom ou un Téléphone vide mais n'écrase jamais ce que vous avez saisi à la main, et ne repasse jamais un prospect <em>Won</em> ou <em>Lost</em> en Hot.</li></ul><p>Testé dans Node sur 13 cas (nouveau prospect, e-mail en majuscules avec espaces, mots chauds, prospect qui revient, prospect gagné, message vide, e-mail absent ou invalide avec lignes renvoyées, filtre renvoyant une autre ligne, historique long, réponse vide, nœud Webhook absent, caractères de contrôle et utm_source, compteur vide). Pas encore exécuté sur une vraie table Baserow : envoyez un prospect de test et regardez la ligne.</p>
+<h2>Étape 5 : écrire la ligne</h2><ul><li><strong>IF</strong> : <code>{{ $json.action }}</code> est égal à <code>create</code>.</li><li>Vrai → <strong>HTTP Request</strong> POST <code>https://api.baserow.io/api/database/rows/table/ID_TABLE/?user_field_names=true</code>, Body <strong>JSON</strong>, <em>Using JSON</em> = <code>{{ JSON.stringify($json.fields) }}</code>.</li><li>Faux → <strong>HTTP Request</strong> PATCH <code>https://api.baserow.io/api/database/rows/table/ID_TABLE/{{ $json.rowId }}/?user_field_names=true</code> avec le même corps.</li></ul><p>Enchaînez ensuite avec votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a> (éventuellement seulement sur <code>create</code>, pour qu'un prospect qui revient ne reçoive pas deux fois le même e-mail) et une <a href="alerte-telegram-prospect-chaud-n8n.html">alerte Telegram</a> quand Status vaut Hot. Dans Baserow, créez une vue filtrée sur Status = Hot triée par Last seen : c'est votre liste d'appels.</p>
+<h2>Baserow, Airtable, Sheets ou Notion ?</h2><p>Même idée, outils différents : <a href="google-sheets-crm-prospects-n8n.html">Google Sheets</a> est le plus simple, <a href="crm-prospects-airtable-n8n.html">Airtable</a> et <a href="crm-prospects-notion-n8n.html">Notion</a> sont uniquement hébergés, Baserow est celui que vous pouvez héberger à côté de n8n pour que vos prospects ne quittent jamais votre serveur.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
