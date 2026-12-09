@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supabase lead table from n8n: atomic upsert by email, no duplicates</title><meta name="description" content="Save form leads to Supabase (Postgres) from n8n with one atomic upsert: tested SQL function (unique email, counter, history, hot status, RLS on) called via /rest/v1/rpc, plus a tested Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/supabase-lead-table-n8n-upsert.html">
+<meta property="og:title" content="Supabase lead table from n8n: atomic upsert by email, no duplicates"><meta property="og:description" content="Save form leads to Supabase (Postgres) from n8n with one atomic upsert: tested SQL function (unique email, counter, history, hot status, RLS on) called via /rest/v1/rpc, plus a tested Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Supabase lead table from n8n: atomic upsert by email, no duplicates","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Supabase lead table from n8n: atomic upsert by email, no duplicates</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>Supabase</strong> gives you a real Postgres database with a REST API and a free plan, which makes it a strong lead table when Sheets or Airtable start to feel small. The classic mistake is to "look up the email, then insert or update" from n8n in two steps: two form posts arriving at the same second both see "not found" and you get a duplicate. Postgres can do it in <strong>one atomic statement</strong>. This guide adds a small SQL function, <code>upsert_lead()</code>, that creates the lead or updates it (counter, history, hot status) and tells n8n which one happened. Tested on a real Postgres engine (PGlite) with 10 SQL cases plus 7 cases for the n8n Code node.</p>
+<h2>How it works</h2><ol><li>Your form posts to an n8n <strong>Webhook</strong> (see <a href="html-form-to-n8n-webhook.html">plain HTML form to n8n</a>).</li><li>A <strong>Code</strong> node cleans the lead and builds the function arguments.</li><li>An <strong>HTTP Request</strong> node calls <code>/rest/v1/rpc/upsert_lead</code>: one round trip, no race.</li><li>An <strong>IF</strong> on <code>is_new</code> decides whether to send the welcome auto-reply.</li></ol>
+<h2>Step 1: table and function (SQL Editor)</h2><p>In your Supabase project, open <strong>SQL Editor → New query</strong>, paste this and click <strong>Run</strong>. It is safe to run twice.</p>
+<pre><code>-- Leads table + atomic upsert function. Paste into Supabase: SQL Editor -&gt; New query -&gt; Run.
+create table if not exists public.leads (
+  id          bigint generated always as identity primary key,
+  email       text unique,              -- lowercase; null = lead without a valid email
+  name        text not null default &#x27;&#x27;,
+  phone       text not null default &#x27;&#x27;,
+  message     text not null default &#x27;&#x27;,
+  source      text not null default &#x27;website&#x27;,
+  status      text not null default &#x27;New&#x27;, -- New, Hot, Contacted, Won, Lost
+  contacts    int  not null default 1,
+  first_seen  timestamptz not null default now(),
+  last_seen   timestamptz not null default now(),
+  history     text not null default &#x27;&#x27;
+);
+-- RLS on, no policies: the public anon key can neither read nor write leads.
+alter table public.leads enable row level security;
+
+create or replace function public.upsert_lead(
+  p_email text, p_name text, p_phone text, p_message text,
+  p_source text, p_hot boolean, p_line text)
+returns table (lead_id bigint, is_new boolean, lead_status text, lead_contacts int)
+language plpgsql
+set search_path = public
+as $$
+begin
+  return query
+  insert into leads as l (email, name, phone, message, source, status, history)
+  values (nullif(lower(trim(p_email)), &#x27;&#x27;), coalesce(p_name, &#x27;&#x27;), coalesce(p_phone, &#x27;&#x27;),
+          coalesce(p_message, &#x27;&#x27;), coalesce(nullif(p_source, &#x27;&#x27;), &#x27;website&#x27;),
+          case when p_hot then &#x27;Hot&#x27; else &#x27;New&#x27; end, coalesce(p_line, &#x27;&#x27;))
+  on conflict (email) do update set
+    contacts  = l.contacts + 1,
+    last_seen = now(),
+    message   = coalesce(nullif(excluded.message, &#x27;&#x27;), l.message),
+    name      = case when l.name  = &#x27;&#x27; then excluded.name  else l.name  end, -- fill gaps only
+    phone     = case when l.phone = &#x27;&#x27; then excluded.phone else l.phone end,
+    status    = case when p_hot and l.status not in (&#x27;Won&#x27;, &#x27;Lost&#x27;) then &#x27;Hot&#x27; else l.status end,
+    history   = left(concat_ws(E&#x27;\n&#x27;, nullif(excluded.history, &#x27;&#x27;), nullif(l.history, &#x27;&#x27;)), 5000)
+  returning l.id, (l.xmax = 0), l.status, l.contacts;
+end
+$$;
+
+-- Only your server-side key (service_role / secret key) may call it.
+revoke execute on function public.upsert_lead(text, text, text, text, text, boolean, text) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = &#x27;anon&#x27;) then
+    execute &#x27;revoke execute on function public.upsert_lead(text, text, text, text, text, boolean, text) from anon, authenticated&#x27;;
+  end if;
+end $$;</code></pre>
+<ul><li><code>email</code> is <strong>unique</strong> and stored in lowercase: that is what makes <code>on conflict (email)</code> merge repeat leads. Leads without a valid email get <code>null</code>, and Postgres never treats two nulls as equal, so they are always kept as separate rows.</li><li>On a repeat lead: contacts + 1, last_seen, new message (an empty one keeps the old), the new line on top of history (capped at 5,000 characters), name/phone filled only if empty, and a hot message never pulls a <em>Won</em> or <em>Lost</em> lead back to Hot.</li><li><code>(xmax = 0)</code> is the standard Postgres trick to know whether the row was inserted (true) or updated (false).</li><li><strong>Row Level Security</strong> is on with no policy, and <code>execute</code> is revoked from <code>anon</code>/<code>authenticated</code>: the public key that ships in web pages cannot read your leads or call the function.</li></ul>
+<h2>Step 2: the key in n8n</h2><p>In <strong>Project Settings → API Keys</strong>, copy the <strong>secret</strong> key (<code>sb_secret_…</code>) or, on older projects, the <code>service_role</code> key. It bypasses RLS: keep it in n8n only, never in a form or page. In n8n create a <strong>Header Auth</strong> credential: name <code>apikey</code>, value the key. With the legacy service_role key, also add a header <code>Authorization</code> = <code>Bearer YOUR_KEY</code> in the HTTP Request node. Your project URL (<code>https://PROJECT_REF.supabase.co</code>) is on the same settings page.</p><p>Free plan: inactive free projects can be paused by Supabase; check their pricing page for the current limits before you rely on it, and keep an eye on the dashboard.</p>
+<h2>Step 3: the Code node</h2><p>After the Webhook, add a <strong>Code</strong> node (<em>Run Once for Each Item</em>):</p>
+<pre><code>// Build the upsert_lead() call for Supabase (Code node, Run Once for Each Item).
+// Input: the Webhook node (rename $(&#x27;Webhook&#x27;) if yours differs). Output: the RPC body.
+const HOT_WORDS = [&#x27;urgent&#x27;, &#x27;today&#x27;, &#x27;asap&#x27;, &quot;aujourd&#x27;hui&quot;, &#x27;rapidement&#x27;, &#x27;budget&#x27;];
+
+let lead = {};
+try { const w = $(&#x27;Webhook&#x27;).item.json; lead = (w &amp;&amp; (w.body || w)) || {}; } catch (e) { lead = {}; }
+const clean = (v, max) =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, &#x27;&#x27;).trim().slice(0, max);
+const email = clean(lead.email, 254).toLowerCase();
+const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const message = clean(lead.message, 2000);
+const source = clean(lead.source || lead.utm_source || &#x27;website&#x27;, 80);
+const now = new Date().toISOString();
+
+return { json: {
+  p_email: validEmail ? email : null,   // null = always a new row (no dedupe possible)
+  p_name: clean(lead.name, 120),
+  p_phone: clean(lead.phone, 40),
+  p_message: message,
+  p_source: source,
+  p_hot: HOT_WORDS.some(w =&gt; message.toLowerCase().includes(w)),
+  p_line: `[${now.slice(0, 16).replace(&#x27;T&#x27;, &#x27; &#x27;)} UTC] ${source}: ${message || &#x27;(no message)&#x27;}`
+} };</code></pre>
+<p>It lowercases and validates the email (invalid becomes <code>null</code>), strips control characters, caps lengths, flags hot words in English and French, and writes one timestamped history line. Field names <code>p_…</code> match the SQL function arguments exactly; PostgREST matches them by name.</p>
+<h2>Step 4: call the function</h2><p><strong>HTTP Request</strong> node: POST <code>https://PROJECT_REF.supabase.co/rest/v1/rpc/upsert_lead</code>, the Header Auth credential, Body <strong>JSON</strong>, <em>Using JSON</em> = <code>{{ JSON.stringify($json) }}</code>. The answer is a one-row array, which n8n turns into one item:</p><pre><code>{ "lead_id": 42, "is_new": true, "lead_status": "New", "lead_contacts": 1 }</code></pre><p>A <code>404</code> or "Could not find the function" error means the function name or argument names differ (or the schema cache has not refreshed yet: wait a few seconds after running the SQL). A <code>401</code>/<code>403</code> means the key header is wrong.</p>
+<h2>Step 5: react</h2><ul><li><strong>IF</strong> <code>{{ $json.is_new }}</code> is true → your <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a>, so a repeat lead does not get the same welcome twice.</li><li><code>lead_status</code> = Hot → a <a href="n8n-telegram-hot-lead-alert.html">Telegram alert</a>.</li><li><code>lead_contacts</code> ≥ 3 → this person is chasing you: call them first.</li></ul><p>Tested: 7 Code node cases (spaced uppercase email, hot words, invalid email, missing Webhook node, control characters, utm_source, empty message) and 10 SQL cases on PGlite, a WASM build of Postgres (new lead, repeat lead with merge, empty message, Lost lead stays Lost, two leads without email stay separate, history cap, null arguments, mixed-case email, re-running the schema). Not yet run against a live Supabase project: send one test lead and check the <code>leads</code> table in the Table Editor.</p>
+<h2>Supabase or a spreadsheet?</h2><p>Same idea, other homes: <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets</a> is the simplest, <a href="nocodb-lead-table-n8n-dedupe.html">NocoDB</a> and <a href="baserow-lead-table-n8n-dedupe.html">Baserow</a> give you a no-code grid you can self-host. Supabase is the one that gives you real SQL, atomic upserts and room to grow.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
