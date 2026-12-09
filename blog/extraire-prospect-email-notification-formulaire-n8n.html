@@ -1,0 +1,89 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pas de webhook ? Transformer les e-mails de notification du formulaire en prospects avec n8n (IMAP)</title><meta name="description" content="Lisez les e-mails de notification du formulaire avec le nœud Email Trigger (IMAP) de n8n et extrayez nom, e-mail, téléphone, société et message : nœud Code testé, e-mails texte et HTML, libellés FR et EN."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/extraire-prospect-email-notification-formulaire-n8n.html">
+<meta property="og:title" content="Pas de webhook ? Transformer les e-mails de notification du formulaire en prospects avec n8n (IMAP)"><meta property="og:description" content="Lisez les e-mails de notification du formulaire avec le nœud Email Trigger (IMAP) de n8n et extrayez nom, e-mail, téléphone, société et message : nœud Code testé, e-mails texte et HTML, libellés FR et EN."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Pas de webhook ? Transformer les e-mails de notification du formulaire en prospects avec n8n (IMAP)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Pas de webhook ? Transformer les e-mails de notification du formulaire en prospects avec n8n (IMAP)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Beaucoup de créateurs de sites et d'extensions de formulaire ne savent faire qu'une chose d'une nouvelle demande : vous envoyer un e-mail du type <em>« Nom : Sara / E-mail : sara@… / Message : … »</em>. Pas de webhook, ou seulement en offre payante. Vous pouvez quand même automatiser la réponse instantanée : n8n <strong>lit ces e-mails de notification dans une boîte dédiée</strong> et transforme chacun en prospect propre (nom, e-mail, téléphone, société, message), puis répond, enregistre et vous alerte comme d'habitude.</p>
+<h2>Le principe</h2><ol><li>Envoyez l'e-mail de notification du formulaire vers une boîte réservée aux prospects (par exemple une adresse Gmail ou Outlook gratuite, ou un alias avec un filtre qui range les e-mails du formulaire dans un dossier à part).</li><li>Un nœud <strong>Email Trigger (IMAP)</strong> surveille cette boîte ou ce dossier et lance le workflow pour chaque nouvel e-mail non lu.</li><li>Un nœud <strong>Code</strong> lit le corps de l'e-mail et extrait les champs.</li><li>Un nœud <strong>IF</strong> écarte les e-mails sans coordonnées utilisables ; les autres partent vers votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique</a>, votre tableau ou votre CRM.</li></ol>
+<h2>Étape 1 : le nœud Email Trigger (IMAP)</h2><ul><li>Créez un identifiant IMAP pour la boîte des prospects. Gmail et Outlook.com exigent un mot de passe d'application (avec validation en deux étapes) ou OAuth pour l'IMAP ; consultez la page de réglages IMAP de votre fournisseur.</li><li><em>Mailbox Name</em> : <code>INBOX</code> ou le dossier où votre filtre range les e-mails du formulaire.</li><li><em>Action</em> : marquer comme lu, pour traiter chaque e-mail une seule fois.</li><li><em>Format</em> : <strong>Resolved</strong> fournit l'en-tête Reply-To, utilisé en secours par le nœud Code. Le nœud Code lit aussi les champs du format <em>Simple</em>.</li></ul>
+<h2>Étape 2 : le nœud Code</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) et collez :</p>
+<pre><code>// n8n Code node, mode &quot;Run Once for Each Item&quot;, after an Email Trigger (IMAP) node.
+// Turns a contact-form notification email (&quot;Name: ...&quot;, &quot;Email: ...&quot;, HTML tables too) into a clean lead.
+const m = $json;
+const LABELS = {
+  name: [&#x27;name&#x27;, &#x27;fullname&#x27;, &#x27;yourname&#x27;, &#x27;nom&#x27;, &#x27;nomcomplet&#x27;, &#x27;votrenom&#x27;, &#x27;contactname&#x27;],
+  first: [&#x27;firstname&#x27;, &#x27;prenom&#x27;, &#x27;givenname&#x27;],
+  last: [&#x27;lastname&#x27;, &#x27;nomdefamille&#x27;, &#x27;surname&#x27;, &#x27;familyname&#x27;],
+  email: [&#x27;email&#x27;, &#x27;mail&#x27;, &#x27;emailaddress&#x27;, &#x27;youremail&#x27;, &#x27;courriel&#x27;, &#x27;adresseemail&#x27;, &#x27;adressemail&#x27;, &#x27;votreemail&#x27;],
+  phone: [&#x27;phone&#x27;, &#x27;phonenumber&#x27;, &#x27;telephone&#x27;, &#x27;tel&#x27;, &#x27;mobile&#x27;, &#x27;gsm&#x27;, &#x27;whatsapp&#x27;, &#x27;numerodetelephone&#x27;, &#x27;votretelephone&#x27;, &#x27;portable&#x27;],
+  company: [&#x27;company&#x27;, &#x27;business&#x27;, &#x27;societe&#x27;, &#x27;entreprise&#x27;, &#x27;organisation&#x27;, &#x27;organization&#x27;],
+  message: [&#x27;message&#x27;, &#x27;yourmessage&#x27;, &#x27;votremessage&#x27;, &#x27;comments&#x27;, &#x27;comment&#x27;, &#x27;details&#x27;, &#x27;demande&#x27;, &#x27;votredemande&#x27;, &#x27;project&#x27;, &#x27;projet&#x27;, &#x27;enquiry&#x27;, &#x27;inquiry&#x27;]
+};
+const norm = s =&gt; s.normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase().replace(/[^a-z0-9]/g, &#x27;&#x27;);
+const keyOf = label =&gt; { const n = norm(label); for (const k in LABELS) if (LABELS[k].includes(n)) return k; return &#x27;&#x27;; };
+const decode = s =&gt; s.replace(/&amp;nbsp;/gi, &#x27; &#x27;).replace(/&amp;lt;/gi, &#x27;&lt;&#x27;).replace(/&amp;gt;/gi, &#x27;&gt;&#x27;).replace(/&amp;quot;/gi, &#x27;&quot;&#x27;).replace(/&amp;#39;|&amp;apos;/gi, &quot;&#x27;&quot;)
+  .replace(/&amp;#(\d+);/g, (_, d) =&gt; String.fromCodePoint(+d)).replace(/&amp;amp;/gi, &#x27;&amp;&#x27;);
+function htmlToText(h) {
+  return decode(String(h)
+    .replace(/&lt;(script|style)[\s\S]*?&lt;\/\1&gt;/gi, &#x27;&#x27;)
+    .replace(/&lt;\/t[dh]&gt;\s*&lt;t[dh][^&gt;]*&gt;/gi, &#x27;: &#x27;)
+    .replace(/&lt;br\s*\/?&gt;|&lt;\/(p|div|tr|li|h\d|table)&gt;/gi, &#x27;\n&#x27;)
+    .replace(/&lt;[^&gt;]+&gt;/g, &#x27;&#x27;));
+}
+const asText = v =&gt; (v &amp;&amp; typeof v === &#x27;object&#x27; ? (v.text || (v.value || []).map(a =&gt; a.address).join(&#x27;, &#x27;)) : String(v || &#x27;&#x27;));
+let body = String(m.textPlain || m.text || &#x27;&#x27;);
+if (!body.trim()) body = htmlToText(m.textHtml || m.html || &#x27;&#x27;);
+body = body.replace(/\r\n?/g, &#x27;\n&#x27;).split(/\n-- ?\n/)[0]; // drop the signature / form footer
+const lines = body.split(&#x27;\n&#x27;).map(l =&gt; l.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, &#x27;&#x27;).replace(/^[\s&gt;*_|-]+|[\s*_|]+$/g, &#x27;&#x27;));
+
+const found = {}; let cur = &#x27;&#x27;;
+for (const line of lines) {
+  const kv = line.match(/^([^:]{1,40}?)\s*:\s*(.*)$/);
+  const k = kv ? keyOf(kv[1]) : keyOf(line);
+  if (k) { cur = k; if (!(k in found)) found[k] = []; else if (k !== &#x27;message&#x27;) { cur = &#x27;skip&#x27;; continue; } if (kv &amp;&amp; kv[2]) found[k].push(kv[2]); continue; }
+  if (kv &amp;&amp; kv[1].length &lt;= 30 &amp;&amp; !/^https?$/i.test(kv[1].trim())) { cur = &#x27;&#x27;; continue; } // another field we do not use
+  if (cur &amp;&amp; cur !== &#x27;skip&#x27; &amp;&amp; line) {
+    if (cur === &#x27;message&#x27; || !found[cur].length) found[cur].push(line); else cur = &#x27;&#x27;;
+  }
+}
+const get = k =&gt; (found[k] || []).join(k === &#x27;message&#x27; ? &#x27;\n&#x27; : &#x27; &#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+const EMAIL = /[^\s@&lt;&gt;()[\]&quot;,;:]+@[^\s@&lt;&gt;()[\]&quot;,;:]+\.[a-z]{2,}/i;
+
+let email = (get(&#x27;email&#x27;).replace(/^mailto:/i, &#x27;&#x27;).match(EMAIL) || [&#x27;&#x27;])[0].toLowerCase();
+let emailFrom = email ? &#x27;body&#x27; : &#x27;&#x27;;
+const sender = (asText(m.from).match(EMAIL) || [&#x27;&#x27;])[0].toLowerCase();
+if (!email) { // many form plugins put the visitor in Reply-To
+  const rt = (asText(m.replyTo || m[&#x27;reply-to&#x27;]).match(EMAIL) || [&#x27;&#x27;])[0].toLowerCase();
+  if (rt &amp;&amp; rt !== sender) { email = rt; emailFrom = &#x27;reply-to&#x27;; }
+}
+let phone = get(&#x27;phone&#x27;).replace(/[^\d+]/g, &#x27;&#x27;);
+if (phone.startsWith(&#x27;00&#x27;)) phone = &#x27;+&#x27; + phone.slice(2);
+if (phone.replace(/\D/g, &#x27;&#x27;).length &lt; 6) phone = &#x27;&#x27;;
+const name = cut(get(&#x27;name&#x27;) || [get(&#x27;first&#x27;), get(&#x27;last&#x27;)].filter(Boolean).join(&#x27; &#x27;), 100);
+const lead = {
+  name, email, phone,
+  company: cut(get(&#x27;company&#x27;), 100),
+  message: cut(get(&#x27;message&#x27;), 2000),
+  source: &#x27;email-form&#x27;,
+  subject: cut(asText(m.subject), 200),
+  receivedAt: m.date ? new Date(m.date).toISOString() : new Date().toISOString(),
+  messageId: String(m.messageId || (m.metadata &amp;&amp; m.metadata[&#x27;message-id&#x27;]) || &#x27;&#x27;),
+  emailFrom
+};
+if (!email &amp;&amp; !phone) lead.parseError = &#x27;no email or phone found&#x27;;
+return { json: lead };</code></pre>
+<p>Ce qu'il fait :</p><ul><li>Prend le texte brut de l'e-mail, ou convertit le HTML en texte s'il n'y en a pas (les cellules de tableau deviennent <code>Libellé : valeur</code>, retours à la ligne conservés, entités HTML décodées).</li><li>Reconnaît les libellés courants en français et en anglais, avec ou sans accents, deux-points ou gras : <em>Nom, Nom complet, Votre nom, Prénom + Nom de famille, Courriel, E-mail, Téléphone, Portable, WhatsApp, Société, Entreprise, Message, Votre message, Demande, Name, Email, Phone, Company, Comments…</em> Ajoutez vos propres libellés dans les listes <code>LABELS</code>.</li><li>Gère <code>Libellé : valeur</code> sur une ligne comme le libellé seul avec la valeur en dessous. Le message peut tenir sur plusieurs lignes ; toute autre ligne <code>Libellé :</code> (Budget, Objet…) termine le champ.</li><li>Garde la première valeur si un libellé apparaît deux fois, et coupe l'e-mail à la ligne de signature <code>--</code> : un pied de page du type « Cet e-mail a été envoyé depuis un formulaire… » n'entre jamais dans le message.</li><li>Prend l'e-mail du visiteur dans le corps ; s'il manque, utilise l'adresse Reply-To (que beaucoup d'extensions règlent sur le visiteur), mais jamais l'adresse de l'expéditeur lui-même.</li><li>Nettoie le téléphone (chiffres et <code>+</code>, <code>00</code> devient <code>+</code>), coupe le nom à 100 et le message à 2 000 caractères, et ajoute <code>source: email-form</code>, l'objet, la date de réception et le <code>messageId</code> (utile pour <a href="eviter-double-reponse-automatique-formulaire-n8n.html">éviter les doubles réponses</a>).</li><li>Renseigne <code>parseError</code> s'il n'y a ni e-mail ni téléphone : placez un nœud <strong>IF</strong> dessus.</li></ul>
+<p>Testé sous Node sur cinq e-mails fictifs : texte brut avec message sur plusieurs lignes, champ inconnu et pied de page ; tableau HTML avec libellés français accentués et lien <code>mailto:</code> ; libellés en gras avec l'adresse du visiteur seulement dans Reply-To ; e-mail sans coordonnées utilisables ; libellé <code>Email:</code> répété et message de 3 000 caractères. Chaque extension met en forme ses e-mails à sa façon : envoyez-vous une demande de test et vérifiez le résultat avant la mise en service.</p>
+<h2>Bon à savoir</h2><ul><li>Utilisez une boîte ou un dossier séparé : le déclencheur ne doit pas voir vos e-mails personnels.</li><li>La relève périodique ajoute un court délai par rapport à un webhook. Si votre formulaire propose un webhook, préférez-le : voir <a href="contact-form-7-reponse-automatique-n8n.html">Contact Form 7</a>, <a href="formulaire-elementor-webhook-reponse-automatique-n8n.html">Elementor</a> ou <a href="google-forms-reponse-automatique-n8n.html">Google Forms</a>.</li><li>Envie de relire la réponse avant l'envoi ? Créez un <a href="brouillon-gmail-reponse-prospect-n8n.html">brouillon Gmail</a> au lieu d'envoyer.</li><li>Ces e-mails contiennent des données personnelles (RGPD) : limitez l'accès à la boîte et supprimez les anciennes notifications inutiles.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
