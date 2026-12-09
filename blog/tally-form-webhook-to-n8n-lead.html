@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tally form webhook to n8n: clean leads, readable answers, signature check, no duplicates</title><meta name="description" content="Turn Tally form submissions (webhooks are free) into clean leads in n8n: option IDs to text, checkbox flags handled, consent detected, Tally-Signature verified, submissionId against retry duplicates. One tested Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/tally-form-webhook-to-n8n-lead.html">
+<meta property="og:title" content="Tally form webhook to n8n: clean leads, readable answers, signature check, no duplicates"><meta property="og:description" content="Turn Tally form submissions (webhooks are free) into clean leads in n8n: option IDs to text, checkbox flags handled, consent detected, Tally-Signature verified, submissionId against retry duplicates. One tested Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Tally form webhook to n8n: clean leads, readable answers, signature check, no duplicates","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Tally form webhook to n8n: clean leads, readable answers, signature check, no duplicates</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>Tally</strong> gives webhooks to every user, free plan included. But its payload is not a simple lead: answers sit in a <code>fields</code> list, choices arrive as option IDs instead of text, each checkbox option is sent twice, and Tally retries failed deliveries up to five times. This guide turns any Tally submission into one clean lead in n8n (<code>name</code>, <code>email</code>, <code>phone</code>, <code>company</code>, <code>message</code>, <code>consent</code>, plus every answer by its label), checks Tally's signature, and keeps the submission ID so retries never create duplicates. One Code node, tested on 24 cases.</p>
+<h2>How it works</h2><ol><li>Tally posts each submission to an n8n <strong>Webhook</strong>.</li><li>Optional: a <strong>Crypto</strong> node computes the signature.</li><li>Code node <em>Tally to lead</em> checks it, reads the fields and returns one flat lead.</li><li>You send that lead anywhere: auto-reply, sheet, CRM, chat alert.</li></ol>
+<h2>Step 1: the webhook</h2><ul><li>In n8n add a <strong>Webhook</strong> node, method <code>POST</code>, <em>Respond: Immediately</em>. Tally waits 10 seconds for a 2XX answer; past that it retries after 5 minutes, 30 minutes, 1 hour, 6 hours and 1 day. Answering at once avoids those repeats.</li><li>Copy the production URL. In Tally, publish the form, open <strong>Integrations → Webhooks</strong>, paste the URL.</li><li>Recommended: tick <strong>signing secret</strong> and keep the secret for step 2.</li></ul>
+<h2>Step 2 (recommended): verify the signature</h2><p>Tally sends a <code>Tally-Signature</code> header: an HMAC SHA256 of the JSON payload, in base64. Add a <strong>Crypto</strong> node after the Webhook: action <em>Hmac</em>, type <em>SHA256</em>, value <code>{{ JSON.stringify($json.body) }}</code>, secret = your Tally signing secret, encoding <em>base64</em>, property name <code>calcSig</code>. The Code node compares it with the header. Skip this node and the check is skipped too; anyone who finds your URL can then post fake leads, so see <a href="secure-n8n-form-webhook.html">how to secure a form webhook</a>.</p>
+<h2>Step 3: turn the submission into a lead</h2><p>Code node named <strong>Tally to lead</strong> (<em>Run Once for Each Item</em>):</p>
+<pre><code>// n8n Code node &quot;Tally to lead&quot; (Run Once for Each Item), after Webhook (+ optional Crypto node writing calcSig)
+const raw = $json || {};
+const p = raw.body &amp;&amp; raw.body.data ? raw.body : raw;
+const d = p.data || {};
+const hdr = raw.headers || {};
+const clean = v =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u001f\u007f]/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim().slice(0, 2000);
+if (p.eventType &amp;&amp; p.eventType !== &#x27;FORM_RESPONSE&#x27;) return { json: { ok: false, reason: &#x27;ignored event &#x27; + clean(p.eventType) } };
+if (raw.calcSig !== undefined) {
+  const got = String(hdr[&#x27;tally-signature&#x27;] || &#x27;&#x27;), want = String(raw.calcSig || &#x27;&#x27;);
+  let diff = got.length === want.length &amp;&amp; want ? 0 : 1;
+  for (let i = 0; i &lt; Math.min(got.length, want.length); i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+  if (diff) return { json: { ok: false, reason: &#x27;bad signature&#x27; } };
+}
+const fields = Array.isArray(d.fields) ? d.fields : [];
+const text = f =&gt; {
+  const v = f.value;
+  if (v == null || v === &#x27;&#x27;) return &#x27;&#x27;;
+  if (Array.isArray(v)) {
+    const opts = Array.isArray(f.options) ? f.options : [];
+    return v.map(x =&gt; x &amp;&amp; typeof x === &#x27;object&#x27; ? (x.url || x.name || &#x27;&#x27;) : ((opts.find(o =&gt; o.id === x) || {}).text || x)).map(clean).filter(Boolean).join(&#x27;, &#x27;);
+  }
+  if (typeof v === &#x27;object&#x27;) {
+    const rows = f.rows || [], cols = f.columns || [];
+    return Object.keys(v).map(r =&gt; ((rows.find(o =&gt; o.id === r) || {}).text || r) + &#x27;: &#x27; + [].concat(v[r]).map(c =&gt; (cols.find(o =&gt; o.id === c) || {}).text || c).join(&#x27;/&#x27;)).map(clean).join(&#x27;; &#x27;);
+  }
+  return clean(v);
+};
+const answers = {};
+let email = &#x27;&#x27;, phone = &#x27;&#x27;, name = &#x27;&#x27;, first = &#x27;&#x27;, last = &#x27;&#x27;, company = &#x27;&#x27;, message = &#x27;&#x27;, consent = false;
+const consentRe = /consent|agree|accept|newsletter|gdpr|rgpd|privacy|j&#x27;accepte|accepte/i;
+for (const f of fields) {
+  if (!f || typeof f !== &#x27;object&#x27;) continue;
+  const label = clean(f.label), type = String(f.type || &#x27;&#x27;);
+  const isOptionFlag = type === &#x27;CHECKBOXES&#x27; &amp;&amp; typeof f.value === &#x27;boolean&#x27;;
+  if (isOptionFlag || type === &#x27;CHECKBOX&#x27;) { if (consentRe.test(label) &amp;&amp; (f.value === true || f.value === &#x27;true&#x27;)) consent = true; if (isOptionFlag) continue; }
+  const t = text(f);
+  if (type === &#x27;CHECKBOXES&#x27; &amp;&amp; consentRe.test(label) &amp;&amp; t) consent = true;
+  if (!t || type === &#x27;SIGNATURE&#x27; || type === &#x27;PAYMENT&#x27;) { if (label &amp;&amp; t &amp;&amp; type === &#x27;PAYMENT&#x27;) answers[label] = t; continue; }
+  if (label) answers[label] = t;
+  const l = label.toLowerCase();
+  if (!email &amp;&amp; (type === &#x27;INPUT_EMAIL&#x27; || /e-?mail|courriel/.test(l))) email = t.toLowerCase();
+  else if (!phone &amp;&amp; (type === &#x27;INPUT_PHONE_NUMBER&#x27; || /phone|t[ée]l[ée]phone|whatsapp|mobile/.test(l))) phone = t;
+  else if (!company &amp;&amp; /company|business|organi[sz]ation|soci[ée]t[ée]|entreprise/.test(l)) company = t;
+  else if (!first &amp;&amp; /first ?name|pr[ée]nom/.test(l)) first = t;
+  else if (!last &amp;&amp; /last ?name|surname|nom de famille/.test(l)) last = t;
+  else if (!name &amp;&amp; type === &#x27;INPUT_TEXT&#x27; &amp;&amp; /name|nom/.test(l)) name = t;
+  else if (!message &amp;&amp; type === &#x27;TEXTAREA&#x27;) message = t;
+}
+if (!name) name = [first, last].filter(Boolean).join(&#x27; &#x27;);
+if (!/^[^\s@&lt;&gt;&quot;&#x27;,;]+@[^\s@&lt;&gt;&quot;&#x27;,;]+\.[a-z]{2,}$/i.test(email)) return { json: { ok: false, reason: &#x27;missing or invalid email&#x27;, submissionId: clean(d.submissionId || d.responseId) } };
+return { json: {
+  ok: true,
+  submissionId: clean(d.submissionId || d.responseId),
+  formName: clean(d.formName),
+  submittedAt: clean(d.createdAt || p.createdAt),
+  name, email, phone, company, message, consent,
+  answers,
+} };</code></pre>
+<ul><li><strong>Choices become text.</strong> Multiple choice, dropdown, multi-select, checkboxes and ranking send option IDs; the node swaps them for the option text. Matrix answers become <code>Quality: Good</code>, file uploads become their URLs.</li><li><strong>No double checkboxes.</strong> Tally also sends one <code>true/false</code> entry per checkbox option. The node uses those only to detect consent and keeps them out of <code>answers</code>.</li><li><strong>Lead fields by type and label.</strong> Email and phone come from Tally's email and phone blocks, or from labels like <em>E-mail</em>, <em>Courriel</em>, <em>Téléphone</em>, <em>WhatsApp</em>. <em>First name</em> + <em>Last name</em> are joined. The first long text becomes <code>message</code>.</li><li><strong>Consent</strong> is true only if a ticked checkbox has a label with <em>consent</em>, <em>agree</em>, <em>accept</em>, <em>newsletter</em>, <em>privacy</em>, <em>RGPD</em>… Use it before adding anyone to a mailing list.</li><li>Hidden fields (like <code>utm_source</code>) land in <code>answers</code>. Signatures and empty answers are left out. Control characters are removed.</li><li>No valid email: <code>ok: false</code> with a reason. Add an <strong>IF</strong> on <code>{{ $json.ok }}</code>.</li></ul>
+<h2>Step 4: no duplicates</h2><p>Use <code>submissionId</code> as the unique key wherever you store the lead: in Google Sheets, <em>Append or Update Row</em> matching on a <code>submissionId</code> column; in a database, a unique column. A Tally retry then updates the same row instead of adding a second one. For the auto-reply itself, see <a href="stop-duplicate-auto-replies-double-submit-n8n.html">stopping duplicate auto-replies</a>.</p>
+<p>Tested in Node on 24 cases (Tally's documented example shapes: hidden fields, choices, checkboxes and their per-option flags, file upload, matrix, ranking, signature, first/last name, French labels, invalid and missing emails, other event types, valid, altered and missing signatures). Not run against a live Tally form: submit a test entry and check the n8n execution.</p>
+<h2>Then</h2><p>Send the lead your <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a>, and get a phone alert with <a href="telegram-bot-new-lead-alert-n8n.html">Telegram</a> or <a href="whatsapp-reply-link-new-lead-n8n.html">a WhatsApp reply link</a>. Coming from Typeform? See the <a href="typeform-webhook-instant-reply-n8n.html">Typeform guide</a>.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

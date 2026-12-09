@@ -1,0 +1,83 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webhook Tally vers n8n : prospects propres, réponses lisibles, signature vérifiée, sans doublon</title><meta name="description" content="Transformez les réponses Tally (webhooks gratuits) en prospects propres dans n8n : ID d&#x27;options en texte, cases à cocher gérées, consentement détecté, Tally-Signature vérifiée, submissionId contre les doublons de relance. Un nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/webhook-formulaire-tally-vers-n8n-prospect.html">
+<meta property="og:title" content="Webhook Tally vers n8n : prospects propres, réponses lisibles, signature vérifiée, sans doublon"><meta property="og:description" content="Transformez les réponses Tally (webhooks gratuits) en prospects propres dans n8n : ID d&#x27;options en texte, cases à cocher gérées, consentement détecté, Tally-Signature vérifiée, submissionId contre les doublons de relance. Un nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Webhook Tally vers n8n : prospects propres, r\u00e9ponses lisibles, signature v\u00e9rifi\u00e9e, sans doublon","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Webhook Tally vers n8n : prospects propres, réponses lisibles, signature vérifiée, sans doublon</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>Tally</strong> offre les webhooks à tous ses utilisateurs, offre gratuite comprise. Mais ce qu'il envoie n'est pas un prospect prêt à l'emploi : les réponses sont dans une liste <code>fields</code>, les choix arrivent sous forme d'ID d'options au lieu du texte, chaque option de case à cocher est envoyée deux fois, et Tally relance jusqu'à cinq fois un envoi échoué. Ce guide transforme n'importe quelle réponse Tally en un prospect propre dans n8n (<code>name</code>, <code>email</code>, <code>phone</code>, <code>company</code>, <code>message</code>, <code>consent</code>, plus chaque réponse par son libellé), vérifie la signature Tally et garde l'ID de soumission pour que les relances ne créent jamais de doublon. Un seul nœud Code, testé sur 24 cas.</p>
+<h2>Principe</h2><ol><li>Tally envoie chaque réponse vers un <strong>Webhook</strong> n8n.</li><li>Optionnel : un nœud <strong>Crypto</strong> calcule la signature.</li><li>Le nœud Code <em>Tally to lead</em> la vérifie, lit les champs et renvoie un prospect à plat.</li><li>Vous l'envoyez où vous voulez : réponse automatique, feuille, CRM, alerte.</li></ol>
+<h2>Étape 1 : le webhook</h2><ul><li>Dans n8n, ajoutez un nœud <strong>Webhook</strong>, méthode <code>POST</code>, <em>Respond: Immediately</em>. Tally attend une réponse 2XX pendant 10 secondes ; au-delà il relance après 5 minutes, 30 minutes, 1 heure, 6 heures et 1 jour. Répondre tout de suite évite ces répétitions.</li><li>Copiez l'URL de production. Dans Tally, publiez le formulaire, ouvrez <strong>Integrations → Webhooks</strong>, collez l'URL.</li><li>Conseillé : activez le <strong>signing secret</strong> et gardez-le pour l'étape 2.</li></ul>
+<h2>Étape 2 (conseillée) : vérifier la signature</h2><p>Tally envoie un en-tête <code>Tally-Signature</code> : un HMAC SHA256 du JSON, en base64. Ajoutez un nœud <strong>Crypto</strong> après le Webhook : action <em>Hmac</em>, type <em>SHA256</em>, valeur <code>{{ JSON.stringify($json.body) }}</code>, secret = votre signing secret Tally, encodage <em>base64</em>, nom de propriété <code>calcSig</code>. Le nœud Code le compare à l'en-tête. Sans ce nœud, la vérification est sautée ; n'importe qui trouvant votre URL peut alors envoyer de faux prospects : voir <a href="securiser-webhook-formulaire-n8n.html">sécuriser un webhook de formulaire</a>.</p>
+<h2>Étape 3 : transformer la réponse en prospect</h2><p>Nœud Code nommé <strong>Tally to lead</strong> (<em>Run Once for Each Item</em>) :</p>
+<pre><code>// n8n Code node &quot;Tally to lead&quot; (Run Once for Each Item), after Webhook (+ optional Crypto node writing calcSig)
+const raw = $json || {};
+const p = raw.body &amp;&amp; raw.body.data ? raw.body : raw;
+const d = p.data || {};
+const hdr = raw.headers || {};
+const clean = v =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u001f\u007f]/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim().slice(0, 2000);
+if (p.eventType &amp;&amp; p.eventType !== &#x27;FORM_RESPONSE&#x27;) return { json: { ok: false, reason: &#x27;ignored event &#x27; + clean(p.eventType) } };
+if (raw.calcSig !== undefined) {
+  const got = String(hdr[&#x27;tally-signature&#x27;] || &#x27;&#x27;), want = String(raw.calcSig || &#x27;&#x27;);
+  let diff = got.length === want.length &amp;&amp; want ? 0 : 1;
+  for (let i = 0; i &lt; Math.min(got.length, want.length); i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+  if (diff) return { json: { ok: false, reason: &#x27;bad signature&#x27; } };
+}
+const fields = Array.isArray(d.fields) ? d.fields : [];
+const text = f =&gt; {
+  const v = f.value;
+  if (v == null || v === &#x27;&#x27;) return &#x27;&#x27;;
+  if (Array.isArray(v)) {
+    const opts = Array.isArray(f.options) ? f.options : [];
+    return v.map(x =&gt; x &amp;&amp; typeof x === &#x27;object&#x27; ? (x.url || x.name || &#x27;&#x27;) : ((opts.find(o =&gt; o.id === x) || {}).text || x)).map(clean).filter(Boolean).join(&#x27;, &#x27;);
+  }
+  if (typeof v === &#x27;object&#x27;) {
+    const rows = f.rows || [], cols = f.columns || [];
+    return Object.keys(v).map(r =&gt; ((rows.find(o =&gt; o.id === r) || {}).text || r) + &#x27;: &#x27; + [].concat(v[r]).map(c =&gt; (cols.find(o =&gt; o.id === c) || {}).text || c).join(&#x27;/&#x27;)).map(clean).join(&#x27;; &#x27;);
+  }
+  return clean(v);
+};
+const answers = {};
+let email = &#x27;&#x27;, phone = &#x27;&#x27;, name = &#x27;&#x27;, first = &#x27;&#x27;, last = &#x27;&#x27;, company = &#x27;&#x27;, message = &#x27;&#x27;, consent = false;
+const consentRe = /consent|agree|accept|newsletter|gdpr|rgpd|privacy|j&#x27;accepte|accepte/i;
+for (const f of fields) {
+  if (!f || typeof f !== &#x27;object&#x27;) continue;
+  const label = clean(f.label), type = String(f.type || &#x27;&#x27;);
+  const isOptionFlag = type === &#x27;CHECKBOXES&#x27; &amp;&amp; typeof f.value === &#x27;boolean&#x27;;
+  if (isOptionFlag || type === &#x27;CHECKBOX&#x27;) { if (consentRe.test(label) &amp;&amp; (f.value === true || f.value === &#x27;true&#x27;)) consent = true; if (isOptionFlag) continue; }
+  const t = text(f);
+  if (type === &#x27;CHECKBOXES&#x27; &amp;&amp; consentRe.test(label) &amp;&amp; t) consent = true;
+  if (!t || type === &#x27;SIGNATURE&#x27; || type === &#x27;PAYMENT&#x27;) { if (label &amp;&amp; t &amp;&amp; type === &#x27;PAYMENT&#x27;) answers[label] = t; continue; }
+  if (label) answers[label] = t;
+  const l = label.toLowerCase();
+  if (!email &amp;&amp; (type === &#x27;INPUT_EMAIL&#x27; || /e-?mail|courriel/.test(l))) email = t.toLowerCase();
+  else if (!phone &amp;&amp; (type === &#x27;INPUT_PHONE_NUMBER&#x27; || /phone|t[ée]l[ée]phone|whatsapp|mobile/.test(l))) phone = t;
+  else if (!company &amp;&amp; /company|business|organi[sz]ation|soci[ée]t[ée]|entreprise/.test(l)) company = t;
+  else if (!first &amp;&amp; /first ?name|pr[ée]nom/.test(l)) first = t;
+  else if (!last &amp;&amp; /last ?name|surname|nom de famille/.test(l)) last = t;
+  else if (!name &amp;&amp; type === &#x27;INPUT_TEXT&#x27; &amp;&amp; /name|nom/.test(l)) name = t;
+  else if (!message &amp;&amp; type === &#x27;TEXTAREA&#x27;) message = t;
+}
+if (!name) name = [first, last].filter(Boolean).join(&#x27; &#x27;);
+if (!/^[^\s@&lt;&gt;&quot;&#x27;,;]+@[^\s@&lt;&gt;&quot;&#x27;,;]+\.[a-z]{2,}$/i.test(email)) return { json: { ok: false, reason: &#x27;missing or invalid email&#x27;, submissionId: clean(d.submissionId || d.responseId) } };
+return { json: {
+  ok: true,
+  submissionId: clean(d.submissionId || d.responseId),
+  formName: clean(d.formName),
+  submittedAt: clean(d.createdAt || p.createdAt),
+  name, email, phone, company, message, consent,
+  answers,
+} };</code></pre>
+<ul><li><strong>Les choix deviennent du texte.</strong> Choix multiple, liste déroulante, multi-sélection, cases à cocher et classement envoient des ID d'options ; le nœud les remplace par le texte. Les matrices deviennent <code>Qualité: Bien</code>, les fichiers leurs URL.</li><li><strong>Pas de cases en double.</strong> Tally envoie aussi une entrée <code>true/false</code> par option de case à cocher. Le nœud ne s'en sert que pour détecter le consentement et les garde hors de <code>answers</code>.</li><li><strong>Champs du prospect par type et libellé.</strong> E-mail et téléphone viennent des blocs e-mail et téléphone de Tally, ou de libellés comme <em>E-mail</em>, <em>Courriel</em>, <em>Téléphone</em>, <em>WhatsApp</em>. <em>Prénom</em> + <em>Nom de famille</em> sont réunis. Le premier texte long devient <code>message</code>.</li><li><strong>Le consentement</strong> n'est vrai que si une case cochée a un libellé avec <em>accepte</em>, <em>consent</em>, <em>newsletter</em>, <em>RGPD</em>, <em>privacy</em>… Vérifiez-le avant d'inscrire quelqu'un à une liste d'envoi.</li><li>Les champs cachés (comme <code>utm_source</code>) vont dans <code>answers</code>. Signatures et réponses vides sont ignorées. Les caractères de contrôle sont retirés.</li><li>Pas d'e-mail valide : <code>ok: false</code> avec la raison. Ajoutez un <strong>IF</strong> sur <code>{{ $json.ok }}</code>.</li></ul>
+<h2>Étape 4 : pas de doublon</h2><p>Utilisez <code>submissionId</code> comme clé unique là où vous stockez le prospect : dans Google Sheets, <em>Append or Update Row</em> sur une colonne <code>submissionId</code> ; dans une base, une colonne unique. Une relance Tally met alors à jour la même ligne au lieu d'en ajouter une. Pour la réponse automatique elle-même, voir <a href="eviter-double-reponse-automatique-formulaire-n8n.html">éviter les doubles réponses automatiques</a>.</p>
+<p>Testé dans Node sur 24 cas (formes de l'exemple documenté par Tally : champs cachés, choix, cases à cocher et leurs drapeaux par option, fichiers, matrice, classement, signature, prénom/nom, libellés français, e-mails invalides ou absents, autres types d'événements, signatures valides, modifiées ou absentes). Pas exécuté sur un vrai formulaire Tally : envoyez une réponse de test et regardez l'exécution n8n.</p>
+<h2>Ensuite</h2><p>Envoyez au prospect votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a>, et recevez une alerte avec <a href="lien-whatsapp-repondre-prospect-n8n.html">un lien de réponse WhatsApp</a>. Vous venez de Typeform ? Voir le <a href="typeform-webhook-reponse-automatique-n8n.html">guide Typeform</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
