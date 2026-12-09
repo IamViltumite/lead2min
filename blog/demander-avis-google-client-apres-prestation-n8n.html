@@ -1,0 +1,83 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demander un avis Google à chaque client après la prestation avec n8n (sans tri des avis)</title><meta name="description" content="Envoyez une demande d&#x27;avis Google polie deux jours après chaque prestation, plus un rappel, depuis un Google Sheet avec n8n. Même message pour tous les clients, dans les règles de Google. Nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/demander-avis-google-client-apres-prestation-n8n.html">
+<meta property="og:title" content="Demander un avis Google à chaque client après la prestation avec n8n (sans tri des avis)"><meta property="og:description" content="Envoyez une demande d&#x27;avis Google polie deux jours après chaque prestation, plus un rappel, depuis un Google Sheet avec n8n. Même message pour tous les clients, dans les règles de Google. Nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Demander un avis Google \u00e0 chaque client apr\u00e8s la prestation avec n8n (sans tri des avis)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Demander un avis Google à chaque client après la prestation avec n8n (sans tri des avis)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Pour un commerce local, les avis Google pèsent lourd : ils sont parmi les premières choses vues dans Maps, et des avis récents montrent à un nouveau client que vous êtes actif. La plupart des clients satisfaits en laisseraient un, ils n'y pensent simplement pas. Demander à la main après chaque prestation s'oublie vite. Ce guide envoie une demande d'avis polie deux jours après chaque prestation terminée, avec un seul rappel, à partir d'un Google Sheet et de n8n.</p>
+<h2>Rester dans les règles de Google</h2><p>La politique de Google sur les avis interdit deux choses que ce workflow évite : <strong>ne solliciter que les clients satisfaits</strong> (le « review gating », par exemple « notez-nous d'abord, seuls les 4-5 étoiles reçoivent le lien Google ») et <strong>offrir une contrepartie</strong> contre un avis. Le workflow envoie donc le même message, avec le même lien, à chaque client dont la prestation est terminée, et le texte demande un avis honnête, positif ou non. N'écrivez jamais d'avis vous-même et ne demandez pas à des proches d'en publier de faux.</p>
+<h2>Le principe</h2><ol><li>Une feuille <strong>Jobs</strong> contient une ligne par prestation terminée : <code>email</code>, <code>name</code>, <code>lang</code>, <code>jobDoneAt</code>, <code>status</code>, <code>reviewAskedAt</code>, <code>reviewReminderAt</code>, <code>reviewedAt</code>, <code>reviewOptOut</code>.</li><li>Un <strong>Schedule Trigger</strong> tourne une fois par jour (par exemple à 10 h).</li><li><strong>Google Sheets</strong> <em>Get Rows</em> lit la feuille.</li><li>Un nœud <strong>Code</strong> choisit les lignes dues pour une première demande ou le rappel et rédige l'e-mail.</li><li>Un nœud <strong>Send Email</strong> (ou Gmail) l'envoie, puis <em>Update Row</em> note la date pour ne jamais demander deux fois.</li></ol>
+<h2>Étape 1 : récupérer votre lien d'avis</h2><p>Dans votre fiche Google Business Profile, utilisez <strong>Demander des avis</strong> (« Obtenir plus d'avis ») et copiez le lien court proposé. Il ouvre directement la fenêtre d'avis de votre établissement. Collez-le dans <code>REVIEW_URL</code> ci-dessous.</p>
+<h2>Étape 2 : le nœud Code</h2><p>Ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for All Items</em> après <em>Get Rows</em> et collez :</p>
+<pre><code>// Code node, &quot;Run Once for All Items&quot;. Input: rows of your Jobs sheet (Google Sheets &quot;Get Rows&quot;).
+const REVIEW_URL = &#x27;https://g.page/r/YOUR-CODE/review&#x27;; // the link from your Business Profile &quot;Ask for reviews&quot; button
+const BUSINESS = &#x27;Your Business&#x27;;
+const ASK_AFTER_DAYS = 2;      // first request this many days after the job is done
+const REMINDER_AFTER_DAYS = 7; // one reminder this many days after the first request
+const MAX_AGE_DAYS = 30;       // never ask about jobs older than this
+const SKIP_STATUSES = [&#x27;bounced&#x27;, &#x27;unsubscribed&#x27;, &#x27;do-not-contact&#x27;, &#x27;cancelled&#x27;];
+
+const DAY = 86400000;
+const now = Date.now();
+
+function when(v) {
+  if (v === undefined || v === null || String(v).trim() === &#x27;&#x27;) return null;
+  const t = Date.parse(String(v).trim().replace(&#x27; &#x27;, &#x27;T&#x27;));
+  return isNaN(t) ? null : t;
+}
+function yes(v) { return /^(1|true|yes|oui|x)$/i.test(String(v == null ? &#x27;&#x27; : v).trim()); }
+function esc(s) { return String(s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, c =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c])); }
+function firstName(n) { const f = String(n || &#x27;&#x27;).trim().split(/\s+/)[0] || &#x27;&#x27;; return f ? f.charAt(0).toUpperCase() + f.slice(1).toLowerCase() : &#x27;&#x27;; }
+
+function message(lang, name, step) {
+  const fr = /^fr/i.test(String(lang || &#x27;&#x27;));
+  const hi = fr ? (name ? `Bonjour ${name},` : &#x27;Bonjour,&#x27;) : (name ? `Hi ${name},` : &#x27;Hi,&#x27;);
+  const body = fr
+    ? (step === &#x27;ask&#x27;
+      ? `Merci d&#x27;avoir fait appel à ${BUSINESS}. Si vous avez deux minutes, votre avis sur Google aide beaucoup d&#x27;autres clients à nous trouver. Positif ou non, il nous aide aussi à nous améliorer.`
+      : `Petit rappel, sans obligation : si vous avez un moment, votre avis sur ${BUSINESS} compte pour nous.`)
+    : (step === &#x27;ask&#x27;
+      ? `Thank you for choosing ${BUSINESS}. If you have two minutes, a Google review helps other customers find us. Good or bad, your honest feedback also helps us improve.`
+      : `A quick reminder, no pressure: if you have a moment, your review of ${BUSINESS} means a lot to us.`);
+  const cta = fr ? &#x27;Laisser un avis&#x27; : &#x27;Leave a review&#x27;;
+  const bye = fr ? &#x27;Merci !&#x27; : &#x27;Thank you!&#x27;;
+  const subject = fr ? (step === &#x27;ask&#x27; ? `Votre avis sur ${BUSINESS} ?` : `Rappel : votre avis sur ${BUSINESS}`) : (step === &#x27;ask&#x27; ? `How did we do, ${name || &#x27;there&#x27;}?` : `Reminder: your review of ${BUSINESS}`);
+  return {
+    subject,
+    text: `${hi}\n\n${body}\n\n${cta}: ${REVIEW_URL}\n\n${bye}\n${BUSINESS}`,
+    html: `&lt;p&gt;${esc(hi)}&lt;/p&gt;&lt;p&gt;${esc(body)}&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;${esc(REVIEW_URL)}&quot;&gt;${esc(cta)}&lt;/a&gt;&lt;/p&gt;&lt;p&gt;${esc(bye)}&lt;br&gt;${esc(BUSINESS)}&lt;/p&gt;`,
+  };
+}
+
+const out = [];
+for (const item of $input.all()) {
+  const r = item.json || {};
+  const email = String(r.email || &#x27;&#x27;).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+  if (SKIP_STATUSES.includes(String(r.status || &#x27;&#x27;).trim().toLowerCase())) continue;
+  if (yes(r.reviewOptOut) || when(r.reviewedAt) || when(r.reviewReminderAt)) continue;
+  const done = when(r.jobDoneAt);
+  if (!done || done &gt; now || now - done &gt; MAX_AGE_DAYS * DAY) continue;
+  const asked = when(r.reviewAskedAt);
+  let step = &#x27;&#x27;;
+  if (!asked &amp;&amp; now - done &gt;= ASK_AFTER_DAYS * DAY) step = &#x27;ask&#x27;;
+  else if (asked &amp;&amp; now - asked &gt;= REMINDER_AFTER_DAYS * DAY) step = &#x27;reminder&#x27;;
+  if (!step) continue;
+  const m = message(r.lang, firstName(r.name), step);
+  out.push({ json: { row_number: r.row_number, email, step, sentAt: new Date(now).toISOString(), ...m } });
+}
+return out;</code></pre>
+<p>Ce qu'il fait :</p><ul><li><strong>Première demande</strong> quand la prestation date d'au moins <code>ASK_AFTER_DAYS</code> jours et que personne n'a encore demandé. Deux jours, c'est un bon défaut : le client a vu le résultat et se souvient encore de vous.</li><li><strong>Un seul rappel</strong> <code>REMINDER_AFTER_DAYS</code> jours après la première demande. Ensuite, plus rien : deux e-mails, c'est poli ; trois, c'est du spam.</li><li><strong>Ignore</strong> les lignes sans e-mail valide, avec un statut dans <code>SKIP_STATUSES</code> (bounced, unsubscribed, do-not-contact, cancelled), <code>reviewOptOut</code> à oui, <code>reviewedAt</code> rempli, <code>jobDoneAt</code> absent ou dans le futur, et les prestations plus vieilles que <code>MAX_AGE_DAYS</code> : un premier lancement sur une vieille feuille n'écrit pas aux clients de l'an dernier.</li><li>Lit les dates au format ISO ou au format feuille <code>2026-03-14 10:00</code>.</li><li>Rédige en français quand <code>lang</code> commence par <code>fr</code>, en anglais sinon, avec un prénom nettoyé (<code>marie dupont</code> devient <code>Marie</code>) et échappé dans la version HTML.</li><li>Renvoie <code>row_number</code>, <code>email</code>, <code>step</code> (<code>ask</code> ou <code>reminder</code>), <code>subject</code>, <code>text</code>, <code>html</code> et <code>sentAt</code>.</li></ul>
+<p>Testé sous Node sur 13 lignes : première demande en français, trop tôt, rappel en anglais, rappel pas encore dû, déjà relancé, prestation trop ancienne, refus, statut bounced, avis déjà laissé, e-mail invalide, date illisible, prestation dans le futur, et date au format feuille avec du HTML dans le nom.</p>
+<h2>Étape 3 : envoyer et noter</h2><ul><li><strong>Send Email</strong> : À <code>{{ $json.email }}</code>, Objet <code>{{ $json.subject }}</code>, HTML <code>{{ $json.html }}</code> (ou Texte <code>{{ $json.text }}</code>).</li><li><strong>IF</strong> sur <code>{{ $json.step }}</code> égal à <code>ask</code>, puis <strong>Google Sheets</strong> <em>Update Row</em> sur <code>row_number</code> : <code>reviewAskedAt</code> = <code>{{ $('Code').item.json.sentAt }}</code>. La branche fausse remplit <code>reviewReminderAt</code>.</li><li>Quand un client publie un avis, mettez une date dans <code>reviewedAt</code> : il ne recevra pas le rappel.</li></ul>
+<h2>Bon à savoir</h2><ul><li>N'écrivez qu'aux clients qui vous ont donné leur adresse pour la prestation, et respectez les réponses « stop » : mettez <code>reviewOptOut</code> à oui, ou utilisez la vérification <a href="arreter-relances-quand-prospect-repond-n8n.html">arrêter les relances quand le prospect répond</a>.</li><li>Envoyez depuis votre boîte professionnelle habituelle ; la <a href="reponse-automatique-n8n-spam-solution.html">check-list anti-spam</a> (SPF, DKIM, DMARC) s'applique aussi.</li><li>Avec le workflow de <a href="detecter-emails-prospects-rebond-arreter-relances-n8n.html">détection des rebonds</a>, la ligne passe en <code>bounced</code> et ce code l'ignore.</li><li>Vous préférez WhatsApp ? Mettez <code>{{ $json.text }}</code> dans un <a href="lien-whatsapp-reponse-prospect-n8n.html">lien wa.me</a> et envoyez-le vous-même en un geste.</li><li>Répondez à chaque avis, surtout aux négatifs : une réponse calme convainc souvent plus le prochain client que cinq étoiles.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
