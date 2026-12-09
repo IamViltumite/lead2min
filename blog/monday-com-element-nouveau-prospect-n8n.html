@@ -1,0 +1,68 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ajouter chaque prospect à un tableau monday.com avec n8n (sans doublons)</title><meta name="description" content="Envoyez chaque prospect du formulaire dans monday.com avec n8n : vérification de l&#x27;e-mail, puis création d&#x27;un élément avec colonnes e-mail, téléphone, statut, source, date et message. Nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/monday-com-element-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Ajouter chaque prospect à un tableau monday.com avec n8n (sans doublons)"><meta property="og:description" content="Envoyez chaque prospect du formulaire dans monday.com avec n8n : vérification de l&#x27;e-mail, puis création d&#x27;un élément avec colonnes e-mail, téléphone, statut, source, date et message. Nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Ajouter chaque prospect \u00e0 un tableau monday.com avec n8n (sans doublons)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Ajouter chaque prospect à un tableau monday.com avec n8n (sans doublons)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si votre équipe s'organise dans monday.com, chaque prospect du site peut arriver sur un tableau sous forme d'<strong>élément</strong> avec e-mail, téléphone, statut, source, date et message déjà remplis, en quelques secondes. n8n le fait avec son nœud monday.com intégré, et peut d'abord vérifier l'e-mail pour éviter les doublons.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un nœud <strong>Webhook</strong> n8n (ou au déclencheur déjà en place).</li><li>Un nœud <strong>Code</strong> nettoie les données et prépare le nom de l'élément et le JSON des colonnes.</li><li><strong>monday.com → Board Item → Get by Column Value</strong> cherche l'e-mail.</li><li>Un nœud <strong>If</strong> : rien trouvé → <strong>Board Item → Create</strong>.</li></ol>
+<h2>Étape 1 : préparer le tableau et le connecter</h2><p>Créez un tableau « Prospects » avec ces colonnes : <em>E-mail</em>, <em>Téléphone</em>, <em>Statut</em> (étiquettes <em>New</em> et <em>Hot</em>), <em>Texte</em> (source), <em>Date</em> et <em>Texte long</em> (message). Pour chaque colonne, ouvrez son menu et copiez l'<strong>ID de colonne</strong> (activez le mode développeur dans votre profil monday.com si l'option est masquée). Dans monday.com, ouvrez <em>Développeurs → Mes jetons d'accès</em> et copiez votre <strong>jeton API</strong> ; dans n8n, ajoutez un nœud <strong>monday.com</strong> et créez un identifiant avec ce jeton. Il agit en votre nom : gardez-le privé. L'accès API et le nombre de places dépendent de votre offre monday.com : vérifiez la vôtre. n8n peut tourner gratuitement (auto-hébergé).</p>
+<h2>Étape 2 : préparer les valeurs des colonnes</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur, collez le code, puis remplacez les ID dans <code>COLS</code> par ceux de vos colonnes (<code>''</code> pour ignorer une colonne) et réglez <code>COUNTRY</code> :</p>
+<pre><code>// Builds a monday.com item name + column values for one lead.
+// Set the column IDs to those of your board (column menu → &quot;Copy column ID&quot;); leave &#x27;&#x27; to skip a column.
+const COLS = { email: &#x27;email&#x27;, phone: &#x27;phone&#x27;, status: &#x27;status&#x27;, source: &#x27;text&#x27;, date: &#x27;date4&#x27;, message: &#x27;long_text&#x27; };
+const COUNTRY = &#x27;FR&#x27;; // 2-letter country used for the phone column flag
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function mondayLead(j) {
+  const name = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]) ||
+    [pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]), pick(j, [&#x27;last_name&#x27;])].filter(Boolean).join(&#x27; &#x27;);
+  const rawEmail = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : &#x27;&#x27;;
+  const phone = pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]).replace(/[^\d+]/g, &#x27;&#x27;);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 2000);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const hot = hasScore &amp;&amp; Number(j.score) &gt;= 70;
+  const t = Date.parse(j.received_at);
+  const iso = (Number.isFinite(t) ? new Date(t) : new Date()).toISOString();
+
+  const itemName = cut(name || email || &#x27;Unknown lead&#x27;, 255);
+  const cv = {};
+  if (COLS.email &amp;&amp; email) cv[COLS.email] = { email, text: email };
+  if (COLS.phone &amp;&amp; phone.replace(/\D/g, &#x27;&#x27;).length &gt;= 6) cv[COLS.phone] = { phone, countryShortName: COUNTRY };
+  if (COLS.status) cv[COLS.status] = { label: hot ? &#x27;Hot&#x27; : &#x27;New&#x27; };
+  if (COLS.source) cv[COLS.source] = source;
+  if (COLS.date) cv[COLS.date] = { date: iso.slice(0, 10), time: iso.slice(11, 19) }; // UTC
+  if (COLS.message &amp;&amp; message) cv[COLS.message] = { text: message };
+
+  return {
+    itemName,
+    email,                              // empty if missing/invalid: skip the dedupe search then
+    hot,
+    columnValues: JSON.stringify(cv),   // paste into the node&#x27;s Column Values field
+  };
+}
+
+return { json: mondayLead($json) };</code></pre>
+<p>Il lit les noms de champs courants en anglais et en français (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code> + <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>, <code>score</code>, <code>received_at</code>) et renvoie :</p><ul><li><code>itemName</code> : le nom, sinon l'e-mail, sinon <em>Unknown lead</em>.</li><li><code>email</code> : en minuscules, et vide s'il est invalide, pour qu'une faute de frappe ne tombe jamais sur un autre prospect.</li><li><code>columnValues</code> : une chaîne JSON au format attendu par monday.com pour chaque type de colonne (e-mail + texte, téléphone + code pays, étiquette de statut, date + heure en UTC, texte long). Les valeurs vides ou invalides sont omises au lieu de faire échouer la requête ; un téléphone de moins de 6 chiffres est ignoré.</li><li><code>hot</code> : vrai si <code>score</code> vaut 70 ou plus ; le statut devient <em>Hot</em>, sinon <em>New</em>. Ces étiquettes doivent exister dans votre colonne Statut.</li></ul><p>Messages coupés à 2 000 caractères, caractères de contrôle supprimés. Testé sous Node sur six cas (prospect chaud complet avec guillemets et retours à la ligne, nom français en deux champs avec long message et téléphone trop court, prospect vide, e-mail/score/date invalides, nom avec caractère de contrôle, e-mail seul). Pas encore exécuté sur un vrai tableau monday.com : vérifiez les noms de champs ci-dessous dans votre version de n8n.</p><p>Besoin d'un score ? Ajoutez d'abord le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects à base de règles</a>.</p>
+<h2>Étape 3 : éviter les doublons, puis créer l'élément</h2><ol><li>Nœud <strong>monday.com</strong>, <em>Resource : Board Item</em>, <em>Operation : Get by Column Value</em>. Board : votre tableau ; <strong>Column ID</strong> : l'ID de la colonne e-mail ; <strong>Column Value</strong> : <code>{{ $json.email }}</code>. Activez <em>Always Output Data</em> dans les réglages du nœud pour continuer quand rien n'est trouvé.</li><li>Nœud <strong>If</strong> : <code>{{ $json.id }}</code> <em>does not exist</em>.</li><li>Branche « vrai » : <strong>monday.com → Board Item → Create</strong>. Board et <strong>Group</strong> : votre tableau et son premier groupe ; <strong>Name</strong> : <code>{{ $('Code').item.json.itemName }}</code> ; Additional Fields → <strong>Column Values</strong> : <code>{{ $('Code').item.json.columnValues }}</code>.</li></ol><p>Si le prospect n'a pas d'e-mail valide, sautez la recherche (un nœud If sur <code>email</code> avant) et créez directement l'élément. Pour ajouter une mise à jour à l'élément existant plutôt que l'ignorer, utilisez <em>Board Item → Add Update</em> sur la branche « faux » avec le nouveau message.</p><p>Envoyez un formulaire de test : l'élément doit apparaître avec toutes les colonnes remplies, et un second test avec le même e-mail ne doit pas créer de doublon. Si monday.com refuse la requête, l'erreur cite la colonne : en général un mauvais ID de colonne ou une étiquette de statut inexistante.</p>
+<h2>Bon à savoir</h2><ul><li>Répondez au prospect <em>avant</em> les étapes monday.com, pour qu'une erreur de tableau ne retarde jamais le client : <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a>.</li><li>Pour alerter l'équipe, une <em>automatisation</em> monday.com (quand le statut passe à Hot, notifier quelqu'un) suffit, ou gardez-la dans n8n.</li><li>Ne stockez que les données utiles au suivi (RGPD).</li><li>Autres outils : <a href="crm-prospects-airtable-n8n.html">Airtable</a>, <a href="crm-prospects-notion-n8n.html">Notion</a>, <a href="crm-prospects-hubspot-gratuit-n8n.html">HubSpot gratuit</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
