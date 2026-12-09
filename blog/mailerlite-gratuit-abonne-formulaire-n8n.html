@@ -1,0 +1,80 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MailerLite gratuit : ajouter les inscrits du formulaire avec n8n, avec consentement, sans doublon</title><meta name="description" content="Envoyez les inscriptions du site vers MailerLite (API incluse dans l&#x27;offre gratuite) avec n8n : un seul upsert, seulement avec consentement coché, relances idempotentes, réponses 201/200/422/429 traitées. Deux nœuds Code testés."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/mailerlite-gratuit-abonne-formulaire-n8n.html">
+<meta property="og:title" content="MailerLite gratuit : ajouter les inscrits du formulaire avec n8n, avec consentement, sans doublon"><meta property="og:description" content="Envoyez les inscriptions du site vers MailerLite (API incluse dans l&#x27;offre gratuite) avec n8n : un seul upsert, seulement avec consentement coché, relances idempotentes, réponses 201/200/422/429 traitées. Deux nœuds Code testés."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"MailerLite gratuit : ajouter les inscrits du formulaire avec n8n, avec consentement, sans doublon","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>MailerLite gratuit : ajouter les inscrits du formulaire avec n8n, avec consentement, sans doublon</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>MailerLite</strong> ouvre son API sur toutes les offres, y compris la gratuite. C'est donc un endroit simple où envoyer les inscriptions newsletter de vos formulaires avec n8n. Un seul appel suffit : <code>POST /api/subscribers</code> crée l'abonné ou met à jour celui qui existe (même e-mail), et ne retire jamais les champs ou groupes que vous n'envoyez pas. Ce guide ajoute ce que la doc vous laisse : <strong>seules les personnes qui ont coché le consentement</strong> sont envoyées, une relance ne s'exécute jamais deux fois, et chaque réponse (créé, mis à jour, refusé, limite atteinte) est traitée. Deux nœuds Code, testés sur 24 cas.</p>
+<h2>Principe</h2><ol><li>Votre formulaire envoie vers un <strong>Webhook</strong> n8n (voir <a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML vers n8n</a>).</li><li>Le nœud Code <em>Prepare</em> nettoie le prospect, l'arrête s'il n'y a pas de consentement et prépare le corps MailerLite.</li><li>Un <strong>HTTP Request</strong> <em>Upsert subscriber</em> l'envoie.</li><li>Le nœud Code <em>Check result</em> lit le code de réponse et vous dit ce qui s'est passé.</li></ol>
+<h2>Étape 1 : jeton et groupe</h2><ul><li>Dans MailerLite : <strong>Integrations → MailerLite API</strong>, générez un jeton. Il n'est affiché qu'une fois : collez-le directement dans n8n.</li><li>Dans n8n, créez un identifiant <strong>Header Auth</strong> : nom <code>Authorization</code>, valeur <code>Bearer VOTRE_JETON</code>.</li><li>Créez un groupe (par exemple <em>Newsletter site</em>) et copiez son ID depuis l'URL de la page du groupe ou via <code>GET https://connect.mailerlite.com/api/groups</code>.</li></ul>
+<h2>Étape 2 : préparer l'abonné</h2><p>Nœud Code nommé <strong>Prepare</strong> après le Webhook (<em>Run Once for Each Item</em>). Remplacez <code>YOUR_GROUP_ID</code> :</p>
+<pre><code>// Code node &quot;Prepare&quot; (Run Once for Each Item): turn one form lead into a MailerLite upsert body.
+// Input: the Webhook item ($json.body or $json, headers in $json.headers). Set GROUP_ID to your group.
+const GROUP_ID = &#x27;YOUR_GROUP_ID&#x27;;
+const j = $json || {};
+const lead = (j.body &amp;&amp; typeof j.body === &#x27;object&#x27;) ? j.body : j;
+const clean = (v, max) =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, &#x27;&#x27;).trim().slice(0, max);
+const email = clean(lead.email, 254).toLowerCase();
+const validEmail = /^[^\s@,()&quot;&lt;&gt;]+@[^\s@,()&quot;&lt;&gt;]+\.[^\s@,()&quot;&lt;&gt;]+$/.test(email);
+const name = clean(lead.name || [lead.firstname, lead.lastname].filter(Boolean).join(&#x27; &#x27;), 120).replace(/\s+/g, &#x27; &#x27;);
+const phone = clean(lead.phone, 40);
+const company = clean(lead.company, 120);
+// Consent: a ticked checkbox arrives as &#x27;on&#x27;, &#x27;yes&#x27;, &#x27;true&#x27;, &#x27;1&#x27;, true or 1. Anything else = no consent.
+const c = lead.consent;
+const consent = c === true || c === 1 || [&#x27;on&#x27;, &#x27;yes&#x27;, &#x27;true&#x27;, &#x27;1&#x27;, &#x27;oui&#x27;].includes(String(c == null ? &#x27;&#x27; : c).trim().toLowerCase());
+
+if (!validEmail) return { json: { ok: false, reason: &#x27;missing or invalid email&#x27;, email, name } };
+// A newsletter tool only gets people who asked for the newsletter.
+if (!consent) return { json: { ok: false, reason: &#x27;no newsletter consent&#x27;, email, name } };
+
+// Only fields with a value: the upsert keeps what MailerLite already has for omitted fields.
+const fields = {};
+if (name) {
+  const parts = name.split(&#x27; &#x27;);
+  fields.name = parts[0];
+  if (parts.length &gt; 1) fields.last_name = parts.slice(1).join(&#x27; &#x27;);
+}
+if (phone) fields.phone = phone;
+if (company) fields.company = company;
+
+const h = j.headers || {};
+const ip = clean(String(h[&#x27;x-forwarded-for&#x27;] || h[&#x27;x-real-ip&#x27;] || &#x27;&#x27;).split(&#x27;,&#x27;)[0], 45);
+const now = new Date().toISOString().replace(&#x27;T&#x27;, &#x27; &#x27;).slice(0, 19); // yyyy-MM-dd HH:mm:ss (UTC)
+const body = { email, fields, groups: [GROUP_ID], opted_in_at: now, resubscribe: true };
+if (/^[0-9a-f.:]+$/i.test(ip)) { body.ip_address = ip; body.optin_ip = ip; }
+// Same lead, same day = same key: a retried request never runs twice.
+const idemKey = (&#x27;lead-&#x27; + now.slice(0, 10) + &#x27;-&#x27; + encodeURIComponent(email)).slice(0, 255);
+return { json: { ok: true, email, body, idemKey } };</code></pre>
+<ul><li><strong>Pas de consentement, pas d'appel.</strong> Le consentement accepte ce que les cases envoient vraiment : <code>on</code>, <code>yes</code>, <code>true</code>, <code>1</code>, <code>oui</code>. Tout le reste renvoie <code>ok: false</code> : le prospect reçoit quand même votre réponse à sa demande, mais pas votre newsletter.</li><li>Seuls les champs remplis sont envoyés (<code>name</code>, <code>last_name</code>, <code>phone</code>, <code>company</code> sont des clés de champs par défaut de MailerLite). L'upsert garde ce que vous n'envoyez pas : un deuxième formulaire sans téléphone ne l'efface jamais.</li><li><code>opted_in_at</code> et, si la requête porte une vraie IP, <code>optin_ip</code> gardent la date et l'origine de l'accord. MailerLite ignore les IP invalides ; le nœud n'envoie que des valeurs qui ressemblent à une IP.</li><li><code>resubscribe: true</code> : une personne désinscrite qui recoche la case demande à se réinscrire, le cas pour lequel la doc MailerLite le prévoit. Sans lui, MailerLite la refuse avec une 422. Retirez la ligne si votre case est pré-cochée ou floue, ce qu'elle ne devrait pas être.</li><li>Aucun <code>status</code> n'est envoyé : les nouveaux deviennent <em>active</em>, ou <em>unconfirmed</em> si votre compte utilise le double opt-in.</li></ul>
+<h2>Étape 3 : l'envoyer</h2><ul><li><strong>IF</strong> <code>{{ $json.ok }}</code> est vrai. La branche fausse s'arrête là (ou note <code>reason</code> dans une feuille).</li><li><strong>HTTP Request</strong> nommé <em>Upsert subscriber</em> : POST <code>https://connect.mailerlite.com/api/subscribers</code>, identifiant Header Auth, en-têtes <code>Accept: application/json</code> et <code>Idempotency-Key</code> = <code>{{ $json.idemKey }}</code>, Body JSON = <code>{{ JSON.stringify($json.body) }}</code>.</li><li>Dans les <strong>Options</strong> du nœud : activez <em>Response → Include Response Headers and Status</em> et <em>Never Error</em>, pour qu'une 422 ou 429 arrive au nœud suivant au lieu d'arrêter le workflow.</li></ul><p>La clé d'idempotence est l'e-mail plus la date : si n8n relance la même requête, MailerLite répond avec le premier résultat gardé 24 heures au lieu de l'exécuter de nouveau.</p>
+<h2>Étape 4 : vérifier le résultat</h2><p>Nœud Code nommé <strong>Check result</strong> :</p>
+<pre><code>// Code node &quot;Check result&quot; (Run Once for Each Item), after the HTTP Request with
+// &quot;Include Response Headers and Status&quot; on and &quot;Never Error&quot; on.
+const r = $json || {};
+const code = Number(r.statusCode) || 0;
+const data = (r.body &amp;&amp; typeof r.body === &#x27;object&#x27;) ? r.body : {};
+const sub = data.data || {};
+const headers = r.headers || {};
+if (code === 201) return { json: { outcome: &#x27;created&#x27;, id: sub.id || null, status: sub.status || null } };
+if (code === 200) return { json: { outcome: &#x27;updated&#x27;, id: sub.id || null, status: sub.status || null } };
+if (code === 429) return { json: { outcome: &#x27;retry&#x27;, retryAfter: Number(headers[&#x27;retry-after&#x27;]) || 60 } };
+if (code === 401) return { json: { outcome: &#x27;error&#x27;, reason: &#x27;API token missing or wrong&#x27; } };
+if (code === 422) {
+  const errs = data.errors || {};
+  const detail = Object.keys(errs).map(k =&gt; k + &#x27;: &#x27; + [].concat(errs[k]).join(&#x27; &#x27;)).join(&#x27;; &#x27;);
+  return { json: { outcome: &#x27;rejected&#x27;, reason: detail || data.message || &#x27;validation failed&#x27; } };
+}
+return { json: { outcome: &#x27;error&#x27;, reason: &#x27;HTTP &#x27; + code + (data.message ? &#x27;: &#x27; + data.message : &#x27;&#x27;) } };</code></pre>
+<ul><li><code>created</code> (201) et <code>updated</code> (200) : terminé. <code>status</code> indique <em>active</em> ou <em>unconfirmed</em>.</li><li><code>retry</code> (429) : l'API accepte 120 requêtes par minute. Ajoutez un nœud <strong>Wait</strong> de <code>{{ $json.retryAfter }}</code> secondes et revenez à la requête. Un formulaire n'y arrive presque jamais.</li><li><code>rejected</code> (422) et <code>error</code> : envoyez-vous <code>reason</code>, par exemple avec le <a href="alerte-erreur-workflow-n8n-prospects.html">workflow d'alerte d'erreur</a>.</li></ul>
+<p>Testé dans Node sur 24 cas (découpage du nom, champs prénom/nom, formats de consentement, consentement absent, champs vides, e-mails invalides, caractères de contrôle, IP transmises, e-mails non ASCII dans la clé d'idempotence, réponses 201/200/429/422/401/500). Pas exécuté sur un vrai compte MailerLite : envoyez-vous un prospect de test et vérifiez l'abonné, les champs et le groupe.</p>
+<h2>Ensuite</h2><p>Ajoutez votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a> pour que le prospect ait une réponse en une minute. Plutôt Brevo ou Mautic ? Même règle de consentement dans le <a href="inscription-newsletter-brevo-consentement-rgpd-n8n.html">guide Brevo</a> et le <a href="mautic-contact-segment-prospect-formulaire-n8n.html">guide Mautic</a>.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
