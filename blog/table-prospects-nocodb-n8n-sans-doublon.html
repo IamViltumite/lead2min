@@ -1,0 +1,72 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Table de prospects NocoDB avec n8n : créer ou mettre à jour par e-mail, sans doublon</title><meta name="description" content="Enregistrez les prospects d&#x27;un formulaire dans NocoDB avec n8n sans doublon : xc-token, where (Email,eq,...), nœud Code testé qui crée ou met à jour (compteur, historique, statut chaud), POST/PATCH."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/table-prospects-nocodb-n8n-sans-doublon.html">
+<meta property="og:title" content="Table de prospects NocoDB avec n8n : créer ou mettre à jour par e-mail, sans doublon"><meta property="og:description" content="Enregistrez les prospects d&#x27;un formulaire dans NocoDB avec n8n sans doublon : xc-token, where (Email,eq,...), nœud Code testé qui crée ou met à jour (compteur, historique, statut chaud), POST/PATCH."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Table de prospects NocoDB avec n8n : cr\u00e9er ou mettre \u00e0 jour par e-mail, sans doublon","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Table de prospects NocoDB avec n8n : créer ou mettre à jour par e-mail, sans doublon</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>NocoDB</strong> est une base de données open source dans l'esprit d'Airtable, que vous pouvez héberger à côté de n8n (ou utiliser dans leur cloud). C'est une bonne table de prospects gratuite : types de champs, vues grille et kanban, API REST. Le problème habituel, ce sont les doublons : la même personne remplit trois fois le formulaire et vous obtenez trois lignes, trois rappels et un prospect perplexe. Ce guide recherche le prospect par e-mail, puis <strong>met à jour</strong> l'enregistrement existant ou en <strong>crée</strong> un nouveau, avec un nœud Code testé sur 13 cas.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie vers un <strong>Webhook</strong> n8n (voir <a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML vers n8n</a>).</li><li>Un nœud <strong>HTTP Request</strong> demande à NocoDB les enregistrements dont l'Email est celui du prospect.</li><li>Un nœud <strong>Code</strong> décide <code>create</code> ou <code>update</code> et prépare le corps de la requête.</li><li>Un nœud <strong>IF</strong> envoie vers un POST (nouvel enregistrement) ou un PATCH (enregistrement existant).</li></ol>
+<h2>Étape 1 : la table</h2><p>Créez une table <em>Leads</em> avec ces champs (noms sensibles à la casse, sans espaces, le nœud Code les utilise ; NocoDB ajoute lui-même le champ <code>Id</code>) :</p>
+<table><tr><th>Nom du champ</th><th>Type</th></tr><tr><td>Name</td><td>SingleLineText (valeur affichée)</td></tr><tr><td>Email</td><td>Email</td></tr><tr><td>Phone</td><td>SingleLineText</td></tr><tr><td>Message</td><td>LongText</td></tr><tr><td>Source</td><td>SingleLineText</td></tr><tr><td>Status</td><td>SingleLineText (New, Hot, Contacted, Won, Lost)</td></tr><tr><td>Contacts</td><td>Number</td></tr><tr><td>FirstSeen / LastSeen</td><td>DateTime</td></tr><tr><td>History</td><td>LongText</td></tr></table>
+<p>Status est volontairement un texte simple pour que la configuration se copie sans souci ; passez-le en SingleSelect plus tard si vous voulez des pastilles de couleur, en créant d'abord les cinq options.</p>
+<h2>Étape 2 : jeton et identifiant de table</h2><ul><li>Dans NocoDB, ouvrez <strong>Team &amp; Settings → API Tokens</strong> (le nom change selon les versions ; cherchez <em>API tokens</em> dans le menu du compte) et créez un jeton. Gardez-le uniquement dans n8n.</li><li>Ouvrez <strong>Details → APIs</strong> sur la table (ou la page REST API / Swagger de la base) et copiez l'<strong>identifiant de la table</strong>. Cette page affiche aussi les URL exactes de votre version : fiez-vous à elle si elles diffèrent de ce guide.</li><li>Dans n8n, créez un identifiant <strong>Header Auth</strong> : nom <code>xc-token</code>, valeur votre jeton.</li></ul><p>Ce guide utilise l'API v2 des enregistrements (<code>/api/v2/tables/ID_TABLE/records</code>), largement documentée ; les versions récentes de NocoDB proposent aussi une API v3, et le nœud Code lit déjà les deux formats de réponse. Auto-hébergé ? Remplacez <code>https://app.nocodb.com</code> par votre propre adresse. Nous n'avons pas vérifié les limites de l'offre cloud gratuite de NocoDB : consultez leur page de tarifs avant de compter dessus pour une grosse liste. La version open source auto-hébergée ne facture pas les enregistrements.</p>
+<h2>Étape 3 : retrouver le prospect</h2><p>Nœud <strong>HTTP Request</strong> nommé <em>Find lead</em> : GET <code>https://app.nocodb.com/api/v2/tables/ID_TABLE/records</code>, l'identifiant Header Auth, et ces paramètres :</p><ul><li><code>where</code> = <code>(Email,eq,{{ ($json.body.email || '').trim().toLowerCase() }})</code></li><li><code>limit</code> = <code>5</code></li></ul><p>Les e-mails sont enregistrés en minuscules, une égalité exacte suffit. Le nœud Code considère comme invalide un e-mail contenant une virgule ou une parenthèse (elles casseraient la syntaxe <code>where</code>) et compare toujours l'e-mail lui-même au lieu de faire confiance au premier résultat : un filtre vide ou cassé ne peut jamais lui faire écraser le mauvais prospect.</p>
+<h2>Étape 4 : décider</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) :</p>
+<pre><code>// Decide create vs update for a NocoDB lead table (Code node, Run Once for Each Item).
+// Input: the HTTP Request &quot;Find lead&quot; output (NocoDB v2 list records: { list: [...] }).
+// Original lead: the Webhook node (rename $(&#x27;Webhook&#x27;) if yours differs).
+const HOT_WORDS = [&#x27;urgent&#x27;, &#x27;today&#x27;, &#x27;asap&#x27;, &quot;aujourd&#x27;hui&quot;, &#x27;rapidement&#x27;, &#x27;budget&#x27;];
+const HISTORY_MAX = 5000; // characters kept in the History long-text field
+
+let lead = {};
+try { const w = $(&#x27;Webhook&#x27;).item.json; lead = w.body || w; } catch (e) { lead = {}; }
+const clean = (v, max) =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, &#x27;&#x27;).trim().slice(0, max);
+const email = clean(lead.email, 254).toLowerCase();
+const validEmail = /^[^\s@(),]+@[^\s@(),]+\.[^\s@(),]+$/.test(email);
+const name = clean(lead.name, 120);
+const phone = clean(lead.phone, 40);
+const message = clean(lead.message, 2000);
+const source = clean(lead.source || lead.utm_source || &#x27;website&#x27;, 80);
+const now = new Date().toISOString();
+const hot = HOT_WORDS.some(w =&gt; message.toLowerCase().includes(w));
+const line = `[${now.slice(0, 16).replace(&#x27;T&#x27;, &#x27; &#x27;)} UTC] ${source}: ${message || &#x27;(no message)&#x27;}`;
+
+// v2 answers { list: [...] }; v3 answers { records: [{ id, fields }] }. Accept both.
+const j = $json || {};
+const rows = Array.isArray(j.list) ? j.list
+  : Array.isArray(j.records) ? j.records.map(r =&gt; Object.assign({ Id: r.id }, r.fields || {})) : [];
+// Never trust the filter alone: compare the email ourselves.
+const match = validEmail ? rows.find(r =&gt; String(r.Email || &#x27;&#x27;).trim().toLowerCase() === email) : null;
+
+if (!match) {
+  const fields = { Name: name, Email: validEmail ? email : null, Phone: phone, Message: message, Source: source,
+    Status: hot ? &#x27;Hot&#x27; : &#x27;New&#x27;, Contacts: 1, FirstSeen: now, LastSeen: now, History: line };
+  return { json: { action: &#x27;create&#x27;, rowId: null, email: validEmail ? email : &#x27;&#x27;, fields, body: fields } };
+}
+const old = String(match.History || &#x27;&#x27;);
+let history = old ? line + &#x27;\n&#x27; + old : line;
+if (history.length &gt; HISTORY_MAX) history = history.slice(0, HISTORY_MAX);
+const fields = {
+  Message: message || String(match.Message || &#x27;&#x27;),
+  Contacts: (Number(match.Contacts) || 1) + 1,
+  LastSeen: now,
+  History: history
+};
+if (name &amp;&amp; !match.Name) fields.Name = name;   // fill gaps, never overwrite what you edited by hand
+if (phone &amp;&amp; !match.Phone) fields.Phone = phone;
+if (hot &amp;&amp; match.Status !== &#x27;Won&#x27; &amp;&amp; match.Status !== &#x27;Lost&#x27;) fields.Status = &#x27;Hot&#x27;;
+const rowId = match.Id != null ? match.Id : match.id;
+return { json: { action: &#x27;update&#x27;, rowId, email, fields, body: [Object.assign({ Id: rowId }, fields)] } };</code></pre>
+<ul><li>Nouvel e-mail (ou pas d'e-mail valide) : <code>create</code> avec Status <em>New</em> ou <em>Hot</em> (mots-clés), Contacts 1, FirstSeen/LastSeen, une ligne d'historique.</li><li>E-mail connu : <code>update</code> avec Contacts + 1, LastSeen, le nouveau message en haut de History (limité à 5 000 caractères). Il remplit un Nom ou un Téléphone vide mais n'écrase jamais ce que vous avez saisi à la main, et ne repasse jamais un prospect <em>Won</em> ou <em>Lost</em> en Hot.</li><li><code>body</code> est prêt à envoyer : un objet pour la création, un tableau d'un élément avec <code>Id</code> pour la mise à jour v2.</li></ul><p>Testé dans Node sur 13 cas (nouveau prospect, e-mail en majuscules avec espaces, mots chauds, prospect qui revient, prospect perdu, message vide, e-mail absent ou avec virgule alors que des lignes sont renvoyées, filtre renvoyant un autre enregistrement, historique long, format de réponse v3, réponse vide, nœud Webhook absent, caractères de contrôle et utm_source). Pas encore exécuté sur une vraie table NocoDB : envoyez un prospect de test et regardez l'enregistrement.</p>
+<h2>Étape 5 : écrire l'enregistrement</h2><ul><li><strong>IF</strong> : <code>{{ $json.action }}</code> est égal à <code>create</code>.</li><li>Vrai → <strong>HTTP Request</strong> POST <code>https://app.nocodb.com/api/v2/tables/ID_TABLE/records</code>, Body <strong>JSON</strong>, <em>Using JSON</em> = <code>{{ JSON.stringify($json.body) }}</code>.</li><li>Faux → <strong>HTTP Request</strong> PATCH sur la même URL avec la même expression (le tableau contient l'<code>Id</code>).</li></ul><p>Enchaînez ensuite avec votre <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a> (éventuellement seulement sur <code>create</code>, pour qu'un prospect qui revient ne reçoive pas deux fois le même e-mail) et une <a href="alerte-telegram-prospect-chaud-n8n.html">alerte Telegram</a> quand Status vaut Hot. Dans NocoDB, ajoutez une vue kanban groupée par Status : votre pipeline, gratuitement.</p>
+<h2>NocoDB, Baserow, Airtable ou Sheets ?</h2><p>Même méthode, autres outils : <a href="google-sheets-crm-prospects-n8n.html">Google Sheets</a> est le plus simple, <a href="crm-prospects-airtable-n8n.html">Airtable</a> et <a href="crm-prospects-notion-n8n.html">Notion</a> sont uniquement hébergés, <a href="table-prospects-baserow-n8n-sans-doublon.html">Baserow</a> et NocoDB peuvent tourner sur votre propre serveur pour que vos prospects ne le quittent jamais.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

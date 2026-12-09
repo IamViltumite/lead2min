@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NocoDB lead table from n8n: create or update by email, no duplicates</title><meta name="description" content="Save form leads to a NocoDB table from n8n without duplicates: xc-token, where (Email,eq,...), tested Code node that creates or updates (counter, history, hot status), POST/PATCH records."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/nocodb-lead-table-n8n-dedupe.html">
+<meta property="og:title" content="NocoDB lead table from n8n: create or update by email, no duplicates"><meta property="og:description" content="Save form leads to a NocoDB table from n8n without duplicates: xc-token, where (Email,eq,...), tested Code node that creates or updates (counter, history, hot status), POST/PATCH records."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"NocoDB lead table from n8n: create or update by email, no duplicates","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>NocoDB lead table from n8n: create or update by email, no duplicates</h1><p class="meta">2026-12-01 · Lead2Min</p><p><strong>NocoDB</strong> is an open-source, Airtable-style database you can self-host next to n8n (or use in their cloud). It makes a solid free lead table: field types, grid and kanban views, and a REST API. The usual problem is duplicates: the same person fills your form three times and you get three rows, three call-backs and a confused prospect. This guide looks the lead up by email, then <strong>updates</strong> the existing record or <strong>creates</strong> a new one, with a Code node tested on 13 cases.</p>
+<h2>How it works</h2><ol><li>Your form posts to an n8n <strong>Webhook</strong> (see <a href="html-form-to-n8n-webhook.html">plain HTML form to n8n</a>).</li><li>An <strong>HTTP Request</strong> node asks NocoDB for records whose Email equals the lead's email.</li><li>A <strong>Code</strong> node decides <code>create</code> or <code>update</code> and builds the request body.</li><li>An <strong>IF</strong> node sends it to a POST (new record) or a PATCH (existing record).</li></ol>
+<h2>Step 1: the table</h2><p>Create a table <em>Leads</em> with these fields (names are case-sensitive and have no spaces, the Code node uses them; NocoDB adds the <code>Id</code> field itself):</p>
+<table><tr><th>Field name</th><th>Type</th></tr><tr><td>Name</td><td>SingleLineText (display value)</td></tr><tr><td>Email</td><td>Email</td></tr><tr><td>Phone</td><td>SingleLineText</td></tr><tr><td>Message</td><td>LongText</td></tr><tr><td>Source</td><td>SingleLineText</td></tr><tr><td>Status</td><td>SingleLineText (New, Hot, Contacted, Won, Lost)</td></tr><tr><td>Contacts</td><td>Number</td></tr><tr><td>FirstSeen / LastSeen</td><td>DateTime</td></tr><tr><td>History</td><td>LongText</td></tr></table>
+<p>Status is plain text on purpose so the setup copies cleanly; switch it to a SingleSelect later if you want colored chips, and add the five options first.</p>
+<h2>Step 2: token and table ID</h2><ul><li>In NocoDB, open <strong>Team &amp; Settings → API Tokens</strong> (the name moves between versions; look for <em>API tokens</em> in your account menu) and create a token. Keep it in n8n only.</li><li>Open the table's <strong>Details → APIs</strong> (or the base's REST API / Swagger page) and copy the <strong>table ID</strong>. That page also shows the exact URLs for your version: trust it over this guide if they differ.</li><li>In n8n, create a <strong>Header Auth</strong> credential: name <code>xc-token</code>, value your token.</li></ul><p>This guide uses the v2 records API (<code>/api/v2/tables/TABLE_ID/records</code>), which is widely documented; newer NocoDB releases also offer a v3 API, and the Code node already reads both answer shapes. Self-hosted? Replace <code>https://app.nocodb.com</code> with your own address. We did not verify the limits of NocoDB's free cloud plan; check their pricing page before relying on it for a large list. Self-hosting the open-source version has no record fee.</p>
+<h2>Step 3: find the lead</h2><p><strong>HTTP Request</strong> node named <em>Find lead</em>: GET <code>https://app.nocodb.com/api/v2/tables/TABLE_ID/records</code>, the Header Auth credential, and query parameters:</p><ul><li><code>where</code> = <code>(Email,eq,{{ ($json.body.email || '').trim().toLowerCase() }})</code></li><li><code>limit</code> = <code>5</code></li></ul><p>Emails are stored in lowercase, so an exact match is enough. The Code node treats an email containing a comma or a parenthesis as invalid (they would break the <code>where</code> syntax) and always compares the email itself instead of trusting the first returned record, so a broken or empty filter can never make it overwrite the wrong lead.</p>
+<h2>Step 4: decide</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>):</p>
+<pre><code>// Decide create vs update for a NocoDB lead table (Code node, Run Once for Each Item).
+// Input: the HTTP Request &quot;Find lead&quot; output (NocoDB v2 list records: { list: [...] }).
+// Original lead: the Webhook node (rename $(&#x27;Webhook&#x27;) if yours differs).
+const HOT_WORDS = [&#x27;urgent&#x27;, &#x27;today&#x27;, &#x27;asap&#x27;, &quot;aujourd&#x27;hui&quot;, &#x27;rapidement&#x27;, &#x27;budget&#x27;];
+const HISTORY_MAX = 5000; // characters kept in the History long-text field
+
+let lead = {};
+try { const w = $(&#x27;Webhook&#x27;).item.json; lead = w.body || w; } catch (e) { lead = {}; }
+const clean = (v, max) =&gt; String(v == null ? &#x27;&#x27; : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, &#x27;&#x27;).trim().slice(0, max);
+const email = clean(lead.email, 254).toLowerCase();
+const validEmail = /^[^\s@(),]+@[^\s@(),]+\.[^\s@(),]+$/.test(email);
+const name = clean(lead.name, 120);
+const phone = clean(lead.phone, 40);
+const message = clean(lead.message, 2000);
+const source = clean(lead.source || lead.utm_source || &#x27;website&#x27;, 80);
+const now = new Date().toISOString();
+const hot = HOT_WORDS.some(w =&gt; message.toLowerCase().includes(w));
+const line = `[${now.slice(0, 16).replace(&#x27;T&#x27;, &#x27; &#x27;)} UTC] ${source}: ${message || &#x27;(no message)&#x27;}`;
+
+// v2 answers { list: [...] }; v3 answers { records: [{ id, fields }] }. Accept both.
+const j = $json || {};
+const rows = Array.isArray(j.list) ? j.list
+  : Array.isArray(j.records) ? j.records.map(r =&gt; Object.assign({ Id: r.id }, r.fields || {})) : [];
+// Never trust the filter alone: compare the email ourselves.
+const match = validEmail ? rows.find(r =&gt; String(r.Email || &#x27;&#x27;).trim().toLowerCase() === email) : null;
+
+if (!match) {
+  const fields = { Name: name, Email: validEmail ? email : null, Phone: phone, Message: message, Source: source,
+    Status: hot ? &#x27;Hot&#x27; : &#x27;New&#x27;, Contacts: 1, FirstSeen: now, LastSeen: now, History: line };
+  return { json: { action: &#x27;create&#x27;, rowId: null, email: validEmail ? email : &#x27;&#x27;, fields, body: fields } };
+}
+const old = String(match.History || &#x27;&#x27;);
+let history = old ? line + &#x27;\n&#x27; + old : line;
+if (history.length &gt; HISTORY_MAX) history = history.slice(0, HISTORY_MAX);
+const fields = {
+  Message: message || String(match.Message || &#x27;&#x27;),
+  Contacts: (Number(match.Contacts) || 1) + 1,
+  LastSeen: now,
+  History: history
+};
+if (name &amp;&amp; !match.Name) fields.Name = name;   // fill gaps, never overwrite what you edited by hand
+if (phone &amp;&amp; !match.Phone) fields.Phone = phone;
+if (hot &amp;&amp; match.Status !== &#x27;Won&#x27; &amp;&amp; match.Status !== &#x27;Lost&#x27;) fields.Status = &#x27;Hot&#x27;;
+const rowId = match.Id != null ? match.Id : match.id;
+return { json: { action: &#x27;update&#x27;, rowId, email, fields, body: [Object.assign({ Id: rowId }, fields)] } };</code></pre>
+<ul><li>New email (or no valid email): <code>create</code> with Status <em>New</em> or <em>Hot</em> (keyword match), Contacts 1, FirstSeen/LastSeen, one history line.</li><li>Known email: <code>update</code> with Contacts + 1, LastSeen, the new message on top of History (capped at 5,000 characters). It fills an empty Name or Phone but never overwrites what you typed by hand, and never moves a <em>Won</em> or <em>Lost</em> lead back to Hot.</li><li><code>body</code> is ready to send: an object for create, a one-item array with <code>Id</code> for the v2 update.</li></ul><p>Tested in Node on 13 cases (new lead, uppercase/spaced email, hot words, repeat lead, Lost lead, empty message, missing and comma emails with records returned, filter returning another record, long history, v3 answer shape, empty answer, missing Webhook node, control characters and utm_source). Not yet run against a live NocoDB table: send one test lead and look at the record.</p>
+<h2>Step 5: write the record</h2><ul><li><strong>IF</strong>: <code>{{ $json.action }}</code> is equal to <code>create</code>.</li><li>True → <strong>HTTP Request</strong> POST <code>https://app.nocodb.com/api/v2/tables/TABLE_ID/records</code>, Body <strong>JSON</strong>, <em>Using JSON</em> = <code>{{ JSON.stringify($json.body) }}</code>.</li><li>False → <strong>HTTP Request</strong> PATCH the same URL with the same body expression (the array carries the <code>Id</code>).</li></ul><p>Then continue to your <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a> (maybe only on <code>create</code>, so a repeat lead does not get the same email twice) and a <a href="n8n-telegram-hot-lead-alert.html">Telegram alert</a> when Status is Hot. In NocoDB, add a kanban view grouped by Status: your pipeline, free.</p>
+<h2>NocoDB, Baserow, Airtable or Sheets?</h2><p>Same pattern, different homes: <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets</a> is the simplest, <a href="airtable-lead-crm-n8n.html">Airtable</a> and <a href="notion-lead-crm-n8n.html">Notion</a> are hosted only, <a href="baserow-lead-table-n8n-dedupe.html">Baserow</a> and NocoDB can both run on your own server so leads never leave it.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
