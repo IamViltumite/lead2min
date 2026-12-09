@@ -1,0 +1,79 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Envoyer chaque prospect du formulaire dans SuiteCRM (open source, auto-hébergé) avec n8n et l&#x27;API V8</title><meta name="description" content="Créez une piste SuiteCRM pour chaque formulaire avec n8n : client OAuth2 « client credentials » pour SuiteCRM 7 et 8, nœud Code testé (champs FR/EN, nom obligatoire, repère HOT), requête HTTP JSON:API."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/suitecrm-prospect-formulaire-n8n.html">
+<meta property="og:title" content="Envoyer chaque prospect du formulaire dans SuiteCRM (open source, auto-hébergé) avec n8n et l&#x27;API V8"><meta property="og:description" content="Créez une piste SuiteCRM pour chaque formulaire avec n8n : client OAuth2 « client credentials » pour SuiteCRM 7 et 8, nœud Code testé (champs FR/EN, nom obligatoire, repère HOT), requête HTTP JSON:API."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Envoyer chaque prospect du formulaire dans SuiteCRM (open source, auto-h\u00e9berg\u00e9) avec n8n et l'API V8","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Envoyer chaque prospect du formulaire dans SuiteCRM (open source, auto-hébergé) avec n8n et l&#x27;API V8</h1><p class="meta">2026-12-01 · Lead2Min</p><p>SuiteCRM est un CRM gratuit et open source que vous hébergez vous-même. Son <strong>API V8</strong> (JSON:API avec OAuth2) permet à n8n de créer une <strong>piste (Lead)</strong> SuiteCRM pour chaque formulaire, pour qu'aucune demande n'attende dans une boîte mail. n8n n'a pas de nœud SuiteCRM intégré : ce guide utilise l'identifiant générique <strong>OAuth2</strong> et un nœud <strong>HTTP Request</strong>.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie le prospect à un <strong>Webhook</strong> n8n (ou au déclencheur que vous utilisez déjà).</li><li>Un nœud <strong>Code</strong> nettoie les données et prépare le corps JSON:API.</li><li>Un nœud <strong>HTTP Request</strong>, authentifié en OAuth2 « client credentials », crée la piste.</li></ol>
+<h2>Étape 1 : client API dans SuiteCRM</h2><p>L'API V8 a besoin des clés OAuth2 générées sur votre serveur (voir <em>Integration API V8 → Configure</em> dans la documentation SuiteCRM : fichiers de clé privée/publique et clé de chiffrement). Ensuite, en admin, ouvrez <strong>Admin → OAuth2 Clients and Tokens → New Client Credentials Client</strong>, donnez un nom et un secret, puis enregistrez. Copiez l'ID client affiché. Ce type de client a un large accès à l'API : gardez son secret uniquement dans le coffre d'identifiants de n8n et servez SuiteCRM en HTTPS.</p>
+<h2>Étape 2 : identifiant OAuth2 dans n8n</h2><p>Créez un identifiant <em>OAuth2 API</em> : grant type <strong>Client Credentials</strong>, URL du jeton <code>https://crm.example.com/Api/access_token</code> pour SuiteCRM 7.x, ou <code>https://crm.example.com/legacy/Api/access_token</code> pour SuiteCRM 8.x, puis l'ID et le secret client. Laissez le scope vide. Notez l'absence de <code>V8</code> dans l'URL du jeton.</p>
+<h2>Étape 3 : nettoyer le prospect</h2><p>Ajoutez un nœud <strong>Code</strong> (<em>Run Once for Each Item</em>) après le déclencheur et collez :</p>
+<pre><code>// Builds a SuiteCRM V8 API (JSON:API) body to create one Lead from a form lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function suiteLead(j) {
+  let first = pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]);
+  let last = pick(j, [&#x27;last_name&#x27;]);
+  if (!first &amp;&amp; !last) {
+    const full = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]).replace(/\s+/g, &#x27; &#x27;);
+    const i = full.indexOf(&#x27; &#x27;);
+    if (i &gt; 0) { first = full.slice(0, i); last = full.slice(i + 1); } else last = full;
+  }
+  const rawEmail = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : &#x27;&#x27;;
+  // last_name is required by SuiteCRM: fall back to the email, then &quot;Unknown&quot;.
+  last = cut(last || email || &#x27;Unknown&#x27;, 100);
+  first = cut(first, 100);
+  const phone = cut(pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]), 100);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 2000);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+  const t = Date.parse(j.received_at);
+  const received = (Number.isFinite(t) ? new Date(t) : new Date()).toISOString();
+
+  const lines = [];
+  if (hot) lines.push(&#x27;HOT LEAD&#x27;);
+  lines.push(&#x27;Source: &#x27; + source);
+  if (hasScore) lines.push(&#x27;Score: &#x27; + score);
+  lines.push(&#x27;Received: &#x27; + received);
+  if (message) lines.push(&#x27;&#x27;, &#x27;Message:&#x27;, message);
+
+  const attributes = {
+    last_name: last,
+    status: &#x27;New&#x27;,
+    lead_source: &#x27;Web Site&#x27;,          // a default dropdown key; the real source is in description
+    description: lines.join(&#x27;\n&#x27;),     // plain text field
+  };
+  if (first) attributes.first_name = first;
+  if (email) attributes.email1 = email;
+  if (phone) attributes.phone_mobile = phone;
+  if (hot) attributes.title = &#x27;HOT LEAD&#x27;;
+
+  return { body: { data: { type: &#x27;Leads&#x27;, attributes } }, email, hot };
+}
+
+return { json: suiteLead($json) };</code></pre>
+<p>Il lit les noms de champs courants en français et en anglais (<code>nom</code>, <code>name</code>, <code>full_name</code>, <code>prenom</code>/<code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>tel</code>/<code>phone</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>, <code>score</code>, <code>received_at</code>). Un nom complet est coupé au premier espace. Comme SuiteCRM exige <code>last_name</code>, il utilise l'e-mail à défaut, puis <em>Unknown</em>. Il remplit <code>status</code> New, <code>lead_source</code> <em>Web Site</em> (une valeur par défaut de la liste ; la vraie source va dans la description), <code>email1</code> seulement s'il est valide, <code>phone_mobile</code>, une description en texte brut avec score, date et message, et le titre <em>HOT LEAD</em> si le score atteint 70.</p><p>Testé dans Node sur sept cas (prospect chaud complet, prénom/nom séparés avec long message, prospect vide, e-mail/score/date invalides, nom seul avec caractère de contrôle, e-mail seul, nom et téléphone trop longs). Pas encore testé sur une instance SuiteCRM réelle : envoyez d'abord un prospect de test.</p><p>Besoin d'un score ? Ajoutez d'abord le <a href="scoring-prospects-n8n-sans-ia.html">scoring de prospects sans IA</a>.</p>
+<h2>Étape 4 : créer la piste</h2><p>Ajoutez un nœud <strong>HTTP Request</strong> :</p><ul><li>Méthode <code>POST</code>, URL <code>https://crm.example.com/Api/V8/module</code> (SuiteCRM 7.x) ou <code>https://crm.example.com/legacy/Api/V8/module</code> (SuiteCRM 8.x).</li><li>Authentication : <em>Generic Credential Type → OAuth2 API</em>, l'identifiant de l'étape 2.</li><li>En-tête <code>Content-Type</code> = <code>application/vnd.api+json</code>.</li><li>Corps : JSON, <code>{{ JSON.stringify($json.body) }}</code>.</li></ul><p>La réponse contient l'<code>id</code> de la nouvelle piste. Certains utilisateurs signalent des POST refusés alors que les GET passent (404 ou « Method not allowed ») : vérifiez d'abord le préfixe d'URL de votre version et les règles de réécriture du serveur web.</p>
+<h2>Bon à savoir</h2><ul><li>Une piste est créée par envoi ; les visiteurs qui reviennent ne sont pas fusionnés. SuiteCRM signale les doublons possibles à la conversion, ou ajoutez un dédoublonnage avant le CRM.</li><li>Répondez au prospect <em>avant</em> l'étape CRM, pour qu'une erreur d'API ne retarde jamais le client : <a href="formulaire-site-reponse-automatique-n8n.html">réponse automatique instantanée</a>.</li><li>Ne stockez que les données utiles au suivi (RGPD).</li><li>Autres CRM gratuits : <a href="espocrm-auto-heberge-prospect-formulaire-n8n.html">EspoCRM</a>, <a href="odoo-crm-prospect-formulaire-n8n.html">Odoo Community</a>, <a href="crm-prospects-hubspot-gratuit-n8n.html">HubSpot gratuit</a>, <a href="zoho-crm-gratuit-prospect-formulaire-n8n.html">Zoho CRM gratuit</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

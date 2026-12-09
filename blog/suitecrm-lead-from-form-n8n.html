@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send every form lead to SuiteCRM (open source, self-hosted) with n8n and the V8 API</title><meta name="description" content="Create a SuiteCRM Lead for each form submission with n8n: OAuth2 client credentials setup for SuiteCRM 7 and 8, tested Code node (EN/FR fields, required last name, HOT flag), JSON:API HTTP Request."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/suitecrm-lead-from-form-n8n.html">
+<meta property="og:title" content="Send every form lead to SuiteCRM (open source, self-hosted) with n8n and the V8 API"><meta property="og:description" content="Create a SuiteCRM Lead for each form submission with n8n: OAuth2 client credentials setup for SuiteCRM 7 and 8, tested Code node (EN/FR fields, required last name, HOT flag), JSON:API HTTP Request."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Send every form lead to SuiteCRM (open source, self-hosted) with n8n and the V8 API","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Send every form lead to SuiteCRM (open source, self-hosted) with n8n and the V8 API</h1><p class="meta">2026-12-01 · Lead2Min</p><p>SuiteCRM is a free, open-source CRM you host yourself. Its <strong>V8 API</strong> (JSON:API with OAuth2) lets n8n create a SuiteCRM <strong>Lead</strong> for every form submission, so no request waits in an inbox. n8n has no built-in SuiteCRM node, so this guide uses the generic <strong>OAuth2</strong> credential and an <strong>HTTP Request</strong> node.</p>
+<h2>How it works</h2><ol><li>Your form sends the lead to an n8n <strong>Webhook</strong> (or the trigger you already use).</li><li>A <strong>Code</strong> node cleans the data and builds the JSON:API body.</li><li>An <strong>HTTP Request</strong> node, authenticated with OAuth2 client credentials, creates the Lead.</li></ol>
+<h2>Step 1: API client in SuiteCRM</h2><p>The V8 API needs the OAuth2 keys generated on your server (see <em>Integration API V8 → Configure</em> in the SuiteCRM docs: private/public key files and an encryption key). Then, as admin, open <strong>Admin → OAuth2 Clients and Tokens → New Client Credentials Client</strong>, give it a name and a secret, and save. Copy the client ID it shows. A client credentials client acts with broad API access: keep its secret only in n8n's credential store and serve SuiteCRM over HTTPS.</p>
+<h2>Step 2: OAuth2 credential in n8n</h2><p>Create an <em>OAuth2 API</em> credential: grant type <strong>Client Credentials</strong>, access token URL <code>https://crm.example.com/Api/access_token</code> on SuiteCRM 7.x, or <code>https://crm.example.com/legacy/Api/access_token</code> on SuiteCRM 8.x, plus the client ID and secret. Leave scope empty. Note there is no <code>V8</code> in the token URL.</p>
+<h2>Step 3: clean the lead</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) after your trigger and paste:</p>
+<pre><code>// Builds a SuiteCRM V8 API (JSON:API) body to create one Lead from a form lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function suiteLead(j) {
+  let first = pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]);
+  let last = pick(j, [&#x27;last_name&#x27;]);
+  if (!first &amp;&amp; !last) {
+    const full = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]).replace(/\s+/g, &#x27; &#x27;);
+    const i = full.indexOf(&#x27; &#x27;);
+    if (i &gt; 0) { first = full.slice(0, i); last = full.slice(i + 1); } else last = full;
+  }
+  const rawEmail = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : &#x27;&#x27;;
+  // last_name is required by SuiteCRM: fall back to the email, then &quot;Unknown&quot;.
+  last = cut(last || email || &#x27;Unknown&#x27;, 100);
+  first = cut(first, 100);
+  const phone = cut(pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]), 100);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 2000);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+  const t = Date.parse(j.received_at);
+  const received = (Number.isFinite(t) ? new Date(t) : new Date()).toISOString();
+
+  const lines = [];
+  if (hot) lines.push(&#x27;HOT LEAD&#x27;);
+  lines.push(&#x27;Source: &#x27; + source);
+  if (hasScore) lines.push(&#x27;Score: &#x27; + score);
+  lines.push(&#x27;Received: &#x27; + received);
+  if (message) lines.push(&#x27;&#x27;, &#x27;Message:&#x27;, message);
+
+  const attributes = {
+    last_name: last,
+    status: &#x27;New&#x27;,
+    lead_source: &#x27;Web Site&#x27;,          // a default dropdown key; the real source is in description
+    description: lines.join(&#x27;\n&#x27;),     // plain text field
+  };
+  if (first) attributes.first_name = first;
+  if (email) attributes.email1 = email;
+  if (phone) attributes.phone_mobile = phone;
+  if (hot) attributes.title = &#x27;HOT LEAD&#x27;;
+
+  return { body: { data: { type: &#x27;Leads&#x27;, attributes } }, email, hot };
+}
+
+return { json: suiteLead($json) };</code></pre>
+<p>It reads common English and French field names (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code>, <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>, <code>score</code>, <code>received_at</code>). A single full name is split at the first space. Because SuiteCRM requires <code>last_name</code>, it falls back to the email, then to <em>Unknown</em>. It sets <code>status</code> New, <code>lead_source</code> <em>Web Site</em> (a default dropdown key; the real source goes into the description), <code>email1</code> only when valid, <code>phone_mobile</code>, a plain-text description with score, date and message, and the title <em>HOT LEAD</em> when the score is 70 or more.</p><p>Tested in Node on seven cases (full hot lead, French split name with a long message, empty lead, invalid email/score/date, single name with a control character, email only, over-long name and phone). Not yet run against a live SuiteCRM instance: send a test lead first.</p><p>Want a score? Add the <a href="lead-scoring-n8n-without-ai.html">rule-based lead scoring</a> node first.</p>
+<h2>Step 4: create the Lead</h2><p>Add an <strong>HTTP Request</strong> node:</p><ul><li>Method <code>POST</code>, URL <code>https://crm.example.com/Api/V8/module</code> (SuiteCRM 7.x) or <code>https://crm.example.com/legacy/Api/V8/module</code> (SuiteCRM 8.x).</li><li>Authentication: <em>Generic Credential Type → OAuth2 API</em>, the credential from step 2.</li><li>Header <code>Content-Type</code> = <code>application/vnd.api+json</code>.</li><li>Body: JSON, <code>{{ JSON.stringify($json.body) }}</code>.</li></ul><p>The response contains the new Lead's <code>id</code>. Some users report that POST calls fail on their install while GET works (404 or "Method not allowed"): if that happens, check the URL prefix for your version and your web server's rewrite rules before anything else.</p>
+<h2>Good to know</h2><ul><li>This creates one Lead per submission; it does not merge returning visitors. SuiteCRM shows possible duplicates when you convert a lead, or you can add a dedupe step in a <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets log</a> before the CRM.</li><li>Reply to the lead <em>before</em> the CRM step so an API error never delays the customer: <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a>.</li><li>Keep only data you need for follow-up (GDPR).</li><li>Other free CRMs: <a href="espocrm-self-hosted-lead-from-form-n8n.html">EspoCRM</a>, <a href="odoo-crm-lead-from-form-n8n.html">Odoo Community</a>, <a href="hubspot-free-crm-lead-sync-n8n.html">HubSpot free</a>, <a href="zoho-crm-free-lead-from-form-n8n.html">Zoho CRM free</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
