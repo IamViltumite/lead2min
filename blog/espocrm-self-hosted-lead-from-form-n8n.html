@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send every form lead to EspoCRM (open source, self-hosted) with n8n, no duplicates</title><meta name="description" content="Create an EspoCRM lead for each form submission with n8n, or add a note when the email already exists: API user setup, tested Code node (EN/FR fields, name split, HOT flag), search + create via REST."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/espocrm-self-hosted-lead-from-form-n8n.html">
+<meta property="og:title" content="Send every form lead to EspoCRM (open source, self-hosted) with n8n, no duplicates"><meta property="og:description" content="Create an EspoCRM lead for each form submission with n8n, or add a note when the email already exists: API user setup, tested Code node (EN/FR fields, name split, HOT flag), search + create via REST."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Send every form lead to EspoCRM (open source, self-hosted) with n8n, no duplicates","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Send every form lead to EspoCRM (open source, self-hosted) with n8n, no duplicates</h1><p class="meta">2026-12-01 · Lead2Min</p><p>EspoCRM is an open-source CRM you can host yourself at no licence cost, often on the same server as n8n. It has a clean REST API, so every form lead can become an EspoCRM <strong>Lead</strong> in seconds. If the same email comes back, this workflow does not create a duplicate: it posts the new message to the existing lead's stream, so the history stays in one place.</p>
+<h2>How it works</h2><ol><li>Your form sends the lead to an n8n <strong>Webhook</strong> (or the trigger you already use).</li><li>A <strong>Code</strong> node cleans the data and builds the lead body.</li><li>An <strong>HTTP Request</strong> searches EspoCRM for a lead with that email.</li><li>Found: post a note on that lead. Not found: create a new lead.</li></ol>
+<h2>Step 1: create an API user</h2><p>In EspoCRM go to <strong>Administration → Roles</strong> and create a role with <em>Leads</em> create/read/edit and <em>Notes</em> create (stream). Then <strong>Administration → API Users</strong>, add a user with authentication method <em>API Key</em>, give it the role, save, and copy the key. In n8n create a <em>Header Auth</em> credential: name <code>X-Api-Key</code>, value = the key. Give the API user only this role, not admin.</p>
+<h2>Step 2: clean the lead</h2><p>Add a <strong>Code</strong> node (<em>Run Once for Each Item</em>) after your trigger and paste:</p>
+<pre><code>// Builds EspoCRM Lead fields (and a stream note) for one form lead.
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, &#x27;&#x27;).trim();
+const cut = (s, n) =&gt; (s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s);
+
+function pick(j, keys) {
+  for (const k of keys) {
+    if (j[k] != null &amp;&amp; clean(j[k]) !== &#x27;&#x27;) return clean(j[k]);
+  }
+  return &#x27;&#x27;;
+}
+
+function espoLead(j) {
+  let first = pick(j, [&#x27;first_name&#x27;, &#x27;prenom&#x27;]);
+  let last = pick(j, [&#x27;last_name&#x27;]);
+  const full = pick(j, [&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;nom&#x27;]);
+  if (!first &amp;&amp; !last &amp;&amp; full) {
+    const parts = full.split(/\s+/);
+    last = parts.pop();
+    first = parts.join(&#x27; &#x27;);
+  }
+  const rawEmail = pick(j, [&#x27;email&#x27;, &#x27;mail&#x27;]).toLowerCase();
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : &#x27;&#x27;;
+  const phone = cut(pick(j, [&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;]), 30);
+  const source = pick(j, [&#x27;source&#x27;, &#x27;utm_source&#x27;]) || &#x27;website&#x27;;
+  const message = cut(pick(j, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;]), 2000);
+  const hasScore = j.score != null &amp;&amp; j.score !== &#x27;&#x27; &amp;&amp; Number.isFinite(Number(j.score));
+  const score = Number(j.score);
+  const hot = hasScore &amp;&amp; score &gt;= 70;
+  const t = Date.parse(j.received_at);
+  const received = (Number.isFinite(t) ? new Date(t) : new Date()).toISOString();
+
+  const lines = [];
+  if (hot) lines.push(&#x27;HOT LEAD&#x27;);
+  lines.push(&#x27;Source: &#x27; + source);
+  if (hasScore) lines.push(&#x27;Score: &#x27; + score);
+  lines.push(&#x27;Received: &#x27; + received);
+  if (message) lines.push(&#x27;&#x27;, &#x27;Message:&#x27;, message);
+  const description = lines.join(&#x27;\n&#x27;);
+
+  // Body for POST /api/v1/Lead. Last name is required: fall back to the email.
+  const lead = {
+    firstName: cut(first, 100),
+    lastName: cut(last || email || &#x27;Unknown lead&#x27;, 100),
+    status: &#x27;New&#x27;,
+    source: &#x27;Web Site&#x27;,   // EspoCRM enum value; real source stays in description
+    description,
+  };
+  if (email) lead.emailAddress = email;
+  if (phone) lead.phoneNumber = phone;
+
+  return {
+    email,            // empty if missing or invalid: then always create
+    lead,
+    note: (hot ? &#x27;New HOT form submission\n&#x27; : &#x27;New form submission\n&#x27;) + description,
+    hot,
+  };
+}
+
+return { json: espoLead($json) };</code></pre>
+<p>It reads common English and French field names (<code>name</code>, <code>full_name</code>, <code>nom</code>, <code>first_name</code>/<code>prenom</code>, <code>last_name</code>, <code>email</code>, <code>phone</code>/<code>tel</code>, <code>message</code>, <code>source</code>/<code>utm_source</code>, <code>score</code>, <code>received_at</code>) and returns <code>email</code> (lower-cased, empty when invalid), <code>lead</code> (the body for EspoCRM: name split on the last space, last name falling back to the email because EspoCRM requires it, status <em>New</em>, source <em>Web Site</em>, description with <em>HOT LEAD</em> when the score is 70 or more) and <code>note</code> (the same text for a returning lead). Empty email or phone fields are left out instead of sent blank.</p><p>Tested in Node on seven cases (full hot lead, French split name with a long message, empty lead, invalid email/score/date, single name with a control character, email only, over-long name and phone). Not yet run against a live EspoCRM instance: send a test lead first.</p><p>Want a score? Add the <a href="lead-scoring-n8n-without-ai.html">rule-based lead scoring</a> node first.</p>
+<h2>Step 3: search by email</h2><ol><li>Add an <strong>IF</strong> node: <code>{{ $json.email }}</code> <em>is not empty</em>. The false branch goes straight to step 4b (create).</li><li>On the true branch, an <strong>HTTP Request</strong>: <em>GET</em> <code>https://your-crm.example.com/api/v1/Lead</code>, your Header Auth credential, and query parameters <code>where[0][type]</code> = <code>equals</code>, <code>where[0][attribute]</code> = <code>emailAddress</code>, <code>where[0][value]</code> = <code>{{ $json.email }}</code>, <code>select</code> = <code>id</code>, <code>maxSize</code> = <code>1</code>.</li><li>A second <strong>IF</strong>: <code>{{ $json.total }}</code> <em>is greater than</em> 0.</li></ol>
+<h2>Step 4: note or create</h2><ol><li><strong>4a, found:</strong> HTTP Request <em>POST</em> <code>/api/v1/Note</code>, JSON body <code>{{ JSON.stringify({ type: 'Post', parentType: 'Lead', parentId: $json.list[0].id, post: $('Code').item.json.note }) }}</code>.</li><li><strong>4b, not found:</strong> HTTP Request <em>POST</em> <code>/api/v1/Lead</code>, JSON body <code>{{ JSON.stringify($('Code').item.json.lead) }}</code>.</li></ol><p>Use the name of your Code node in <code>$('Code')</code>. Submit two test forms with the same email: you should get one lead with a note in its stream.</p>
+<h2>Good to know</h2><ul><li>EspoCRM checks for duplicates itself and can answer <em>409 Conflict</em> on create; the search step avoids that for leads with an email.</li><li>Reply to the lead <em>before</em> the CRM steps so a CRM error never delays the customer: <a href="contact-form-auto-reply-n8n.html">instant auto-reply</a>.</li><li>Serve EspoCRM over HTTPS only; the API key is sent in a header on every call.</li><li>Keep only data you need for follow-up (GDPR).</li><li>Prefer a hosted free CRM? <a href="hubspot-free-crm-lead-sync-n8n.html">HubSpot free</a>, <a href="zoho-crm-free-lead-from-form-n8n.html">Zoho CRM free</a>, or a <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets CRM</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
