@@ -1,0 +1,91 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trouver les doublons de prospects dans Google Sheets avec n8n (e-mail, téléphone, nom)</title><meta name="description" content="Un dédoublonnage exact rate les points Gmail, les +tags et les téléphones écrits de trois façons. Un nœud Code n8n testé regroupe les prospects en double par e-mail, téléphone ou nom + code postal normalisés, suit les chaînes et désigne la ligne la plus ancienne comme original, sans rien supprimer."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/trouver-doublons-prospects-google-sheets-n8n.html">
+<meta property="og:title" content="Trouver les doublons de prospects dans Google Sheets avec n8n (e-mail, téléphone, nom)"><meta property="og:description" content="Un dédoublonnage exact rate les points Gmail, les +tags et les téléphones écrits de trois façons. Un nœud Code n8n testé regroupe les prospects en double par e-mail, téléphone ou nom + code postal normalisés, suit les chaînes et désigne la ligne la plus ancienne comme original, sans rien supprimer."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Trouver les doublons de prospects dans Google Sheets avec n8n (e-mail, t\u00e9l\u00e9phone, nom)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Trouver les doublons de prospects dans Google Sheets avec n8n (e-mail, téléphone, nom)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Un tableau de prospects qui tourne depuis quelques mois contient toujours les mêmes personnes plusieurs fois : une fois en <code>jean.dupont@gmail.com</code>, une fois en <code>JeanDupont+promo@gmail.com</code>, une fois avec seulement un numéro écrit <code>06 12 34 56 78</code> au lieu de <code>+33612345678</code>. Un dédoublonnage exact sur la colonne e-mail ne voit aucun de ces cas. Résultat : deux commerciaux appellent la même personne, les relances partent en double et vos chiffres sont gonflés. Ce guide ajoute un nœud <strong>Code</strong> n8n qui repère ces doublons sur toute la feuille et inscrit le numéro de la ligne la plus ancienne à côté de chaque copie, sans rien supprimer.</p>
+<h2>Le principe</h2><ol><li>Un <strong>Schedule Trigger</strong> (par exemple chaque nuit) ou un lancement manuel.</li><li><strong>Google Sheets : Get Row(s)</strong> lit tous les prospects. n8n ajoute un <code>row_number</code> à chaque ligne.</li><li>Le nœud <strong>Code</strong> regroupe les lignes qui partagent un e-mail normalisé, un téléphone normalisé, ou le même nom complet dans le même code postal.</li><li><strong>Google Sheets : Update Row</strong>, avec <code>row_number</code> comme colonne de correspondance, remplit trois colonnes : <code>duplicate_of</code>, <code>dup_group</code> et <code>dup_reason</code>.</li></ol>
+<h2>Étape 1 : ajouter trois colonnes</h2><p>Ajoutez <code>duplicate_of</code>, <code>dup_group</code> et <code>dup_reason</code> dans l'en-tête de votre feuille. Rien d'autre ne change.</p>
+<h2>Étape 2 : le nœud Code</h2><p>Mode <em>Run Once for All Items</em>. Adaptez les noms de colonnes en haut du code à votre feuille :</p>
+<pre><code>// n8n Code node, mode &quot;Run Once for All Items&quot;. Input: every row of your leads sheet (Google Sheets &quot;Get Row(s)&quot;).
+// Output: one item per row with row_number, duplicate_of, dup_group, dup_reason. Update the sheet by row_number.
+// Settings
+const EMAIL_COL = &#x27;email&#x27;;
+const PHONE_COL = &#x27;phone&#x27;;
+const NAME_COL = &#x27;name&#x27;;
+const ZIP_COL = &#x27;postcode&#x27;;          // set to &#x27;&#x27; to skip name + postcode matching
+const DEFAULT_COUNTRY = &#x27;33&#x27;;        // used to turn national numbers (06...) into +33...
+const GMAIL_DOMAINS = [&#x27;gmail.com&#x27;, &#x27;googlemail.com&#x27;];
+
+function normEmail(v) {
+  let e = String(v || &#x27;&#x27;).trim().toLowerCase();
+  const at = e.lastIndexOf(&#x27;@&#x27;);
+  if (at &lt; 1 || at === e.length - 1) return &#x27;&#x27;;
+  let local = e.slice(0, at), domain = e.slice(at + 1);
+  if (GMAIL_DOMAINS.includes(domain)) { local = local.split(&#x27;+&#x27;)[0].replace(/\./g, &#x27;&#x27;); domain = &#x27;gmail.com&#x27;; }
+  return local + &#x27;@&#x27; + domain;
+}
+function normPhone(v) {
+  let s = String(v || &#x27;&#x27;).replace(/[^\d+]/g, &#x27;&#x27;);
+  if (s.startsWith(&#x27;+&#x27;)) s = s.slice(1);
+  else if (s.startsWith(&#x27;00&#x27;)) s = s.slice(2);
+  else if (s.startsWith(&#x27;0&#x27;)) s = DEFAULT_COUNTRY + s.slice(1);
+  else return s.length &gt;= 8 ? s : &#x27;&#x27;;
+  return s.length &gt;= 8 ? s : &#x27;&#x27;;
+}
+function normName(v) {
+  return String(v || &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase()
+    .replace(/[^a-z\s]/g, &#x27; &#x27;).split(/\s+/).filter(Boolean).sort().join(&#x27; &#x27;);
+}
+
+function findDuplicates(rows) {
+  const parent = rows.map((_, i) =&gt; i);
+  const find = i =&gt; (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const reason = rows.map(() =&gt; new Set());
+  const seen = {};
+  rows.forEach((r, i) =&gt; {
+    const keys = [];
+    const e = normEmail(r[EMAIL_COL]); if (e) keys.push([&#x27;email&#x27;, &#x27;e:&#x27; + e]);
+    const p = normPhone(r[PHONE_COL]); if (p) keys.push([&#x27;phone&#x27;, &#x27;p:&#x27; + p]);
+    const n = normName(r[NAME_COL]), z = ZIP_COL ? String(r[ZIP_COL] || &#x27;&#x27;).replace(/\s/g, &#x27;&#x27;).toUpperCase() : &#x27;&#x27;;
+    if (n.includes(&#x27; &#x27;) &amp;&amp; z) keys.push([&#x27;name+postcode&#x27;, &#x27;n:&#x27; + n + &#x27;|&#x27; + z]);
+    for (const [why, k] of keys) {
+      if (k in seen) {
+        const a = find(seen[k]), b = find(i);
+        if (a !== b) { if (a &lt; b) parent[b] = a; else parent[a] = b; }
+        reason[i].add(why); reason[seen[k]].add(why);
+      } else seen[k] = i;
+    }
+  });
+  const size = {};
+  rows.forEach((_, i) =&gt; { const g = find(i); size[g] = (size[g] || 0) + 1; });
+  return rows.map((r, i) =&gt; {
+    const g = find(i);
+    const first = rows[g];
+    const rowNo = x =&gt; x.row_number ?? null;
+    return {
+      row_number: rowNo(r),
+      duplicate_of: g === i ? &#x27;&#x27; : rowNo(first),
+      dup_group: size[g] &gt; 1 ? rowNo(first) : &#x27;&#x27;,
+      dup_reason: [...reason[i]].sort().join(&#x27;, &#x27;),
+    };
+  });
+}
+
+return findDuplicates($input.all().map(it =&gt; it.json)).map(json =&gt; ({ json }));</code></pre>
+<p>Ce que fait la comparaison :</p><ul><li><strong>E-mail</strong> : mis en minuscules et sans espaces. Pour Gmail uniquement, les points et tout ce qui suit un <code>+</code> sont ignorés, car Gmail livre <code>jean.dupont+site@gmail.com</code> dans la boîte <code>jeandupont@gmail.com</code>. Les autres fournisseurs gardent leurs points : chez eux, ce serait une autre boîte.</li><li><strong>Téléphone</strong> : seuls les chiffres sont gardés ; les préfixes <code>+</code> et <code>00</code> sont retirés et un numéro national commençant par <code>0</code> reçoit votre indicatif par défaut. Si vos numéros sont très hétérogènes, passez-les d'abord par le <a href="normaliser-numeros-telephone-prospects-n8n.html">nœud de normalisation des téléphones</a>.</li><li><strong>Nom + code postal</strong> : accents, majuscules, ponctuation et ordre des mots sont ignorés (<em>Dupont, Hélène</em> = <em>hélène DUPONT</em>). Un prénom seul ne suffit jamais, et le même nom dans un autre code postal reste une autre personne.</li><li>Les <strong>chaînes</strong> sont suivies : si la ligne 3 partage un e-mail avec la ligne 2 et un téléphone avec la ligne 4, les trois finissent dans le même groupe.</li><li>La <strong>ligne la plus ancienne</strong> (plus petit numéro) est l'original. Son <code>duplicate_of</code> reste vide et son propre numéro va dans <code>dup_group</code> ; les copies pointent vers elle.</li></ul>
+<p>Testé dans Node sur 11 cas : points et +tags Gmail, googlemail.com, points conservés hors Gmail, formats de téléphone français et marocains, accents et ordre des mots dans les noms, prénom seul ignoré, même nom dans un autre code postal, chaîne de trois lignes, ligne la plus ancienne gagnante même quand les lignes suivantes se relient d'abord, et cellules vides. Pas encore exécuté dans un workflow n8n réel.</p>
+<h2>Étape 3 : réécrire le résultat</h2><p>Ajoutez <strong>Google Sheets : Update Row</strong> sur la même feuille, <em>Column to match on</em> = <code>row_number</code>, et associez les trois colonnes de la sortie du nœud Code. Toutes les lignes sont réécrites : une ligne qui n'est plus un doublon (parce que vous avez corrigé une faute) voit ses colonnes vidées au passage suivant.</p>
+<p>Sur de grosses feuilles, l'API Google limite le nombre d'écritures par minute. Avec des milliers de lignes, placez un nœud <strong>IF</strong> avant la mise à jour pour ne garder que les lignes dont <code>dup_group</code> n'est pas vide, et effacez les anciennes marques à la main au besoin.</p>
+<h2>Et ensuite ?</h2><ul><li>Filtrez la feuille sur <code>duplicate_of</code> vide pour voir les vrais prospects uniques, et utilisez cette vue pour votre <a href="rapport-hebdomadaire-prospects-email-n8n.html">rapport hebdomadaire</a> et la <a href="mesurer-delai-reponse-prospects-google-sheets.html">mesure du délai de réponse</a>.</li><li>Fusionnez à la main : recopiez une note utile de la copie vers l'original, puis archivez la copie. Le nœud ne supprime jamais rien, volontairement : deux personnes peuvent partager le téléphone du foyer.</li><li>Bloquez les nouveaux doublons dès l'arrivée avec le <a href="google-sheets-crm-prospects-n8n.html">CRM Google Sheets sans doublon</a> et la <a href="eviter-double-reponse-automatique-formulaire-n8n.html">protection contre le double envoi</a> ; ce nœud nettoie ce qui passe entre les mailles.</li><li>Avant une <a href="relancer-anciens-prospects-google-sheets-n8n.html">campagne de relance des anciens prospects</a>, ignorez les lignes avec un <code>duplicate_of</code> pour que personne ne reçoive deux fois le même e-mail.</li></ul><h2>À lire aussi</h2><ul><li><a href="attribution-prospects-tour-a-tour-commerciaux-n8n.html">Attribuer les prospects tour à tour aux commerciaux avec n8n (poids, congés, même interlocuteur)</a></li><li><a href="estimation-prix-instantanee-demande-devis-n8n.html">Envoyer une estimation de prix instantanée aux demandes de devis avec n8n</a></li><li><a href="photos-prospect-dossier-google-drive-n8n.html">Ranger les photos d&#x27;une demande de devis dans un dossier Google Drive par prospect avec n8n</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
