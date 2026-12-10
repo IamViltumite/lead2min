@@ -1,0 +1,76 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérifier et compléter l&#x27;adresse d&#x27;un prospect gratuitement avec la Base Adresse Nationale dans n8n</title><meta name="description" content="Une adresse mal tapée coûte un déplacement ou envoie le prospect au mauvais technicien. Deux nœuds Code n8n testés et le géocodeur gratuit IGN/BAN (sans clé) ajoutent libellé, code postal, ville, département et point GPS, et signalent les adresses douteuses."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/verifier-adresse-prospect-base-adresse-nationale-n8n.html">
+<meta property="og:title" content="Vérifier et compléter l&#x27;adresse d&#x27;un prospect gratuitement avec la Base Adresse Nationale dans n8n"><meta property="og:description" content="Une adresse mal tapée coûte un déplacement ou envoie le prospect au mauvais technicien. Deux nœuds Code n8n testés et le géocodeur gratuit IGN/BAN (sans clé) ajoutent libellé, code postal, ville, département et point GPS, et signalent les adresses douteuses."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"V\u00e9rifier et compl\u00e9ter l'adresse d'un prospect gratuitement avec la Base Adresse Nationale dans n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Vérifier et compléter l&#x27;adresse d&#x27;un prospect gratuitement avec la Base Adresse Nationale dans n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Les demandes de devis d'un couvreur, d'un installateur solaire, d'une entreprise de nettoyage ou d'une agence immobilière arrivent souvent avec une adresse tapée à la va-vite : « 8 bd du port amiens », un code postal avec une espace, la ville oubliée. Avant de vous déplacer, de chiffrer le trajet ou d'envoyer le prospect au bon technicien, vous voulez savoir si l'adresse existe et où elle se trouve. La France dispose d'un géocodeur public et gratuit, basé sur la Base Adresse Nationale (BAN) et opéré par l'IGN. Pas de compte, pas de clé d'API. Ce guide vérifie chaque adresse de prospect dans n8n et ajoute un libellé propre, le code postal, la ville, le département et un point GPS, sans jamais écraser ce que la personne a saisi.</p>
+<h2>Le principe</h2><ol><li>Un prospect arrive (webhook de formulaire, ligne <a href="google-sheets-crm-prospects-n8n.html">Google Sheets</a>, tout ce qui contient <code>address</code>, <code>postcode</code> et <code>city</code>).</li><li>Un nœud <strong>Code</strong> <em>Prepare address</em> construit un texte de recherche par prospect.</li><li>Un nœud <strong>HTTP Request</strong> interroge le géocodeur.</li><li>Un second nœud <strong>Code</strong> <em>Check address</em> note la réponse : <code>ok</code>, <code>check</code>, <code>not_found</code>, <code>skipped</code> ou <code>error</code>.</li><li>Un nœud <strong>IF</strong> sur <code>addressStatus</code> laisse passer les adresses propres et signale les autres pour un coup d'œil humain.</li></ol>
+<h2>Étape 1 : Prepare address</h2><p>Mode <em>Run Once for All Items</em>. Il accepte les noms de champs anglais ou français (<code>address</code>/<code>adresse</code>, <code>postcode</code>/<code>zip</code>/<code>code_postal</code>, <code>city</code>/<code>ville</code>), supprime les retours à la ligne et les tirets en tête, et n'utilise le code postal comme filtre que s'il s'agit d'un code postal français valide. L'API exige 3 à 200 caractères commençant par une lettre ou un chiffre, sinon elle répond HTTP 400 : le nœud coupe en conséquence.</p>
+<pre><code>// &quot;Prepare address&quot; Code node (Run Once for All Items). Builds one geocoder query per lead.
+// Reads address, postcode / zip, city from the lead; keeps the original fields untouched.
+const out = [];
+for (const item of $input.all()) {
+  const L = item.json;
+  const clean = v =&gt; String(v ?? &#x27;&#x27;).replace(/[\u0000-\u001f]+/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim();
+  const street = clean(L.address ?? L.adresse ?? L.street);
+  const cp = clean(L.postcode ?? L.zip ?? L.codePostal ?? L.code_postal).replace(/\s/g, &#x27;&#x27;);
+  const city = clean(L.city ?? L.ville);
+  // French postcode: 5 digits (01000-98999, Corsica 20xxx). Anything else is not used as a filter.
+  const postcode = /^(0[1-9]|[1-8]\d|9[0-8])\d{3}$/.test(cp) ? cp : &#x27;&#x27;;
+  let q = [street, postcode || cp, city].filter(Boolean).join(&#x27; &#x27;);
+  q = q.replace(/^[^\p{L}\p{N}]+/u, &#x27;&#x27;).slice(0, 200).trim(); // API: 3-200 chars, must start with a letter or digit
+  const geo = { geoQuery: q, geoPostcode: postcode };
+  if (q.length &lt; 3) geo.geoSkip = &#x27;no address&#x27;;
+  out.push({ json: { ...L, ...geo } });
+}
+return out;</code></pre>
+<h2>Étape 2 : le nœud HTTP Request</h2><ul><li>Méthode <code>GET</code>, URL <code>https://data.geopf.fr/geocodage/search</code>.</li><li>Paramètres de requête : <code>q</code> = <code>{{ $json.geoQuery }}</code>, <code>limit</code> = <code>1</code>, et <code>postcode</code> = <code>{{ $json.geoPostcode }}</code>. Une valeur <code>postcode</code> vide peut être refusée par l'API : si vous voyez des erreurs, retirez ce paramètre et laissez le nœud suivant comparer les codes postaux.</li><li>Settings : <em>On Error</em> = <em>Continue</em>. Un prospect sans adresse produit alors quand même un item (une erreur), et le nœud suivant garde prospects et réponses dans le même ordre.</li></ul>
+<p>L'ancienne adresse <code>api-adresse.data.gouv.fr</code> répondait encore au moment de l'écriture, mais le service a migré vers l'URL de la Géoplateforme IGN ci-dessus : utilisez celle-ci. Le service est gratuit et public avec une limite de débit par IP ; un appel par nouveau prospect en est très loin. Pour un gros import ponctuel d'un ancien fichier, utilisez plutôt l'envoi CSV du même service.</p>
+<h2>Étape 3 : Check address</h2><p>Toujours <em>Run Once for All Items</em>, juste après le nœud HTTP Request. Si vous avez renommé le premier nœud Code, modifiez <code>'Prepare address'</code> sur la première ligne.</p>
+<pre><code>// &quot;Check address&quot; Code node (Run Once for All Items), right after the HTTP Request node.
+// Pairs each geocoder answer with its lead by position and grades the match.
+const leads = $(&#x27;Prepare address&#x27;).all();
+const answers = $input.all();
+const OK = 0.6, CHECK = 0.4; // score thresholds (0..1)
+return leads.map((lead, i) =&gt; {
+  const L = { ...lead.json };
+  const res = answers[i]?.json ?? {};
+  let status = &#x27;not_found&#x27;, note = &#x27;&#x27;;
+  const set = p =&gt; {
+    L.addressLabel = p.label; L.addressPostcode = p.postcode; L.addressCity = p.city;
+    L.addressDept = p.depcode ?? String(p.citycode ?? &#x27;&#x27;).slice(0, 2);
+    L.addressScore = Math.round((p.score ?? 0) * 100) / 100; L.addressType = p.type;
+  };
+  if (L.geoSkip) { status = &#x27;skipped&#x27;; note = L.geoSkip; }
+  else if (res.error || res.code &gt;= 400 || !Array.isArray(res.features)) { status = &#x27;error&#x27;; note = String(res.message ?? res.error?.message ?? res.error ?? &#x27;no answer&#x27;).slice(0, 200); }
+  else if (res.features.length) {
+    const f = res.features[0], p = f.properties ?? {};
+    set(p);
+    const [lon, lat] = f.geometry?.coordinates ?? [];
+    if (typeof lat === &#x27;number&#x27;) { L.addressLat = lat; L.addressLon = lon; }
+    const precise = p.type === &#x27;housenumber&#x27; || p.type === &#x27;street&#x27;;
+    if (L.geoPostcode &amp;&amp; p.postcode &amp;&amp; p.postcode !== L.geoPostcode) { status = &#x27;check&#x27;; note = &#x27;postcode differs from the form&#x27;; }
+    else if (p.score &gt;= OK &amp;&amp; precise) status = &#x27;ok&#x27;;
+    else if (p.score &gt;= CHECK) { status = &#x27;check&#x27;; note = precise ? &#x27;low score&#x27; : `only the ${p.type} was found`; }
+    else { status = &#x27;not_found&#x27;; note = &#x27;match too weak&#x27;; for (const k of [&#x27;addressLabel&#x27;,&#x27;addressPostcode&#x27;,&#x27;addressCity&#x27;,&#x27;addressDept&#x27;,&#x27;addressScore&#x27;,&#x27;addressType&#x27;,&#x27;addressLat&#x27;,&#x27;addressLon&#x27;]) delete L[k]; }
+  }
+  L.addressStatus = status; L.addressNote = note;
+  delete L.geoQuery; delete L.geoPostcode; delete L.geoSkip;
+  return { json: L, pairedItem: { item: i } };
+});</code></pre>
+<p>Les règles :</p><ul><li><code>ok</code> : numéro ou rue trouvés avec un score d'au moins 0,6, et même code postal que le formulaire s'il y en avait un.</li><li><code>check</code> : code postal différent du formulaire, score entre 0,4 et 0,6, ou seule la commune trouvée (la personne a juste écrit « Lyon »). La meilleure proposition est quand même ajoutée pour qu'un humain confirme d'un coup d'œil.</li><li><code>not_found</code> : aucun résultat ou score sous 0,4. Rien n'est ajouté : une mauvaise proposition est pire que pas de proposition.</li><li><code>skipped</code> (pas d'adresse dans le prospect) et <code>error</code> (erreur de l'API ou pas de réponse, message dans <code>addressNote</code>).</li></ul>
+<p>Champs ajoutés : <code>addressLabel</code>, <code>addressPostcode</code>, <code>addressCity</code>, <code>addressDept</code>, <code>addressScore</code>, <code>addressType</code>, <code>addressLat</code>, <code>addressLon</code>, <code>addressStatus</code> et <code>addressNote</code>. Le champ d'origine <code>address</code> n'est jamais modifié.</p>
+<p>Testé dans Node sur 9 cas hors ligne (noms de champs français, code postal avec espace, adresse absente, code postal invalide, commune seule, code postal différent, correspondance faible, erreur 400, réponses manquantes) et contre le géocodeur réel avec cinq adresses d'exemple : « 8 bd du Port 80000 Amiens » est revenue en <em>8 Boulevard du Port 80000 Amiens</em> (score 0,65, <code>ok</code>) et une adresse inventée avec le code 99999 en <code>not_found</code>. Pas encore exécuté dans un workflow n8n réel. Les seuils 0,6 et 0,4 sont un point de départ : observez quelques semaines de vrais prospects et ajustez.</p>
+<h2>Que faire d'une adresse propre</h2><ul><li><a href="attribuer-prospect-secteur-code-postal-n8n.html">Attribuer le prospect au bon technicien ou agent selon le code postal</a>, avec <code>addressPostcode</code> plutôt que la saisie.</li><li>Utiliser <code>addressDept</code> dans votre <a href="estimation-prix-instantanee-demande-devis-n8n.html">estimation de prix instantanée</a> si vos frais de déplacement dépendent de la distance.</li><li>Ajouter un lien Google Maps à l'alerte de l'équipe : <code>https://www.google.com/maps?q={{ $json.addressLat }},{{ $json.addressLon }}</code>.</li><li>Redemander poliment l'adresse dans votre réponse quand le statut est <code>check</code> ou <code>not_found</code>, plutôt que de deviner.</li></ul>
+<p>Cela couvre uniquement les adresses en France (la BAN). Pour d'autres pays, les deux nœuds Code fonctionnent avec tout géocodeur qui renvoie un libellé et un score, mais lisez d'abord ses conditions : beaucoup de géocodeurs gratuits interdisent l'usage en masse ou commercial.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

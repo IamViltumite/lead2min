@@ -1,0 +1,76 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check and complete French lead addresses for free with the BAN geocoder in n8n</title><meta name="description" content="Typos in quote-request addresses cost trips and misrouted leads. Two tested n8n Code nodes and the free IGN/BAN geocoder (no key) add a clean label, postcode, city, department and GPS point, and flag doubtful addresses."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/validate-french-lead-address-ban-geocoder-n8n.html">
+<meta property="og:title" content="Check and complete French lead addresses for free with the BAN geocoder in n8n"><meta property="og:description" content="Typos in quote-request addresses cost trips and misrouted leads. Two tested n8n Code nodes and the free IGN/BAN geocoder (no key) add a clean label, postcode, city, department and GPS point, and flag doubtful addresses."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Check and complete French lead addresses for free with the BAN geocoder in n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Check and complete French lead addresses for free with the BAN geocoder in n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Quote requests for a roofer, a solar installer, a cleaning company or an estate agency in France often come with an address typed in a hurry: "8 bd du port amiens", a postcode with a space, the city missing. Before you drive there, price the trip or route the lead to the right technician, you want to know whether that address exists and where it is. France has a free, public address geocoder built on the Base Adresse Nationale (BAN), run by IGN. It needs no account and no API key. This guide checks every lead address with it in n8n and adds a clean label, postcode, city, department and GPS point to the lead, without ever overwriting what the person typed.</p>
+<h2>How it works</h2><ol><li>A lead arrives (form webhook, <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets</a> row, anything with <code>address</code>, <code>postcode</code> and <code>city</code>).</li><li>A <strong>Code</strong> node <em>Prepare address</em> builds one search text per lead.</li><li>An <strong>HTTP Request</strong> node asks the geocoder.</li><li>A second <strong>Code</strong> node <em>Check address</em> grades the answer: <code>ok</code>, <code>check</code>, <code>not_found</code>, <code>skipped</code> or <code>error</code>.</li><li>An <strong>IF</strong> node on <code>addressStatus</code> lets clean leads go straight on and flags the others for a quick human look.</li></ol>
+<h2>Step 1: Prepare address</h2><p>Mode <em>Run Once for All Items</em>. It accepts English or French field names (<code>address</code>/<code>adresse</code>, <code>postcode</code>/<code>zip</code>/<code>code_postal</code>, <code>city</code>/<code>ville</code>), removes line breaks and leading dashes, and keeps the postcode as a filter only when it is a valid French postcode. The API wants 3 to 200 characters starting with a letter or digit, otherwise it answers HTTP 400, so the node trims to that.</p>
+<pre><code>// &quot;Prepare address&quot; Code node (Run Once for All Items). Builds one geocoder query per lead.
+// Reads address, postcode / zip, city from the lead; keeps the original fields untouched.
+const out = [];
+for (const item of $input.all()) {
+  const L = item.json;
+  const clean = v =&gt; String(v ?? &#x27;&#x27;).replace(/[\u0000-\u001f]+/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim();
+  const street = clean(L.address ?? L.adresse ?? L.street);
+  const cp = clean(L.postcode ?? L.zip ?? L.codePostal ?? L.code_postal).replace(/\s/g, &#x27;&#x27;);
+  const city = clean(L.city ?? L.ville);
+  // French postcode: 5 digits (01000-98999, Corsica 20xxx). Anything else is not used as a filter.
+  const postcode = /^(0[1-9]|[1-8]\d|9[0-8])\d{3}$/.test(cp) ? cp : &#x27;&#x27;;
+  let q = [street, postcode || cp, city].filter(Boolean).join(&#x27; &#x27;);
+  q = q.replace(/^[^\p{L}\p{N}]+/u, &#x27;&#x27;).slice(0, 200).trim(); // API: 3-200 chars, must start with a letter or digit
+  const geo = { geoQuery: q, geoPostcode: postcode };
+  if (q.length &lt; 3) geo.geoSkip = &#x27;no address&#x27;;
+  out.push({ json: { ...L, ...geo } });
+}
+return out;</code></pre>
+<h2>Step 2: the HTTP Request node</h2><ul><li>Method <code>GET</code>, URL <code>https://data.geopf.fr/geocodage/search</code>.</li><li>Query parameters: <code>q</code> = <code>{{ $json.geoQuery }}</code>, <code>limit</code> = <code>1</code>, and <code>postcode</code> = <code>{{ $json.geoPostcode }}</code>. An empty <code>postcode</code> value may be refused by the API depending on your version: if you see errors, remove that parameter and let the next node compare postcodes instead.</li><li>Settings: <em>On Error</em> = <em>Continue</em>. A lead without address then still produces one item (an error), so the next node keeps leads and answers in the same order.</li></ul>
+<p>The old address <code>api-adresse.data.gouv.fr</code> still answered when this guide was written, but the service has moved to the IGN Géoplateforme URL above, so use that one. The service is free and public with a per-IP rate limit; one call per new lead is far below it. For a big one-time import of an old file, use the CSV upload on the same service instead of thousands of calls.</p>
+<h2>Step 3: Check address</h2><p>Again <em>Run Once for All Items</em>, right after the HTTP Request node. If you renamed the first Code node, change <code>'Prepare address'</code> on the first line.</p>
+<pre><code>// &quot;Check address&quot; Code node (Run Once for All Items), right after the HTTP Request node.
+// Pairs each geocoder answer with its lead by position and grades the match.
+const leads = $(&#x27;Prepare address&#x27;).all();
+const answers = $input.all();
+const OK = 0.6, CHECK = 0.4; // score thresholds (0..1)
+return leads.map((lead, i) =&gt; {
+  const L = { ...lead.json };
+  const res = answers[i]?.json ?? {};
+  let status = &#x27;not_found&#x27;, note = &#x27;&#x27;;
+  const set = p =&gt; {
+    L.addressLabel = p.label; L.addressPostcode = p.postcode; L.addressCity = p.city;
+    L.addressDept = p.depcode ?? String(p.citycode ?? &#x27;&#x27;).slice(0, 2);
+    L.addressScore = Math.round((p.score ?? 0) * 100) / 100; L.addressType = p.type;
+  };
+  if (L.geoSkip) { status = &#x27;skipped&#x27;; note = L.geoSkip; }
+  else if (res.error || res.code &gt;= 400 || !Array.isArray(res.features)) { status = &#x27;error&#x27;; note = String(res.message ?? res.error?.message ?? res.error ?? &#x27;no answer&#x27;).slice(0, 200); }
+  else if (res.features.length) {
+    const f = res.features[0], p = f.properties ?? {};
+    set(p);
+    const [lon, lat] = f.geometry?.coordinates ?? [];
+    if (typeof lat === &#x27;number&#x27;) { L.addressLat = lat; L.addressLon = lon; }
+    const precise = p.type === &#x27;housenumber&#x27; || p.type === &#x27;street&#x27;;
+    if (L.geoPostcode &amp;&amp; p.postcode &amp;&amp; p.postcode !== L.geoPostcode) { status = &#x27;check&#x27;; note = &#x27;postcode differs from the form&#x27;; }
+    else if (p.score &gt;= OK &amp;&amp; precise) status = &#x27;ok&#x27;;
+    else if (p.score &gt;= CHECK) { status = &#x27;check&#x27;; note = precise ? &#x27;low score&#x27; : `only the ${p.type} was found`; }
+    else { status = &#x27;not_found&#x27;; note = &#x27;match too weak&#x27;; for (const k of [&#x27;addressLabel&#x27;,&#x27;addressPostcode&#x27;,&#x27;addressCity&#x27;,&#x27;addressDept&#x27;,&#x27;addressScore&#x27;,&#x27;addressType&#x27;,&#x27;addressLat&#x27;,&#x27;addressLon&#x27;]) delete L[k]; }
+  }
+  L.addressStatus = status; L.addressNote = note;
+  delete L.geoQuery; delete L.geoPostcode; delete L.geoSkip;
+  return { json: L, pairedItem: { item: i } };
+});</code></pre>
+<p>The rules:</p><ul><li><code>ok</code>: a house number or street found with a score of at least 0.6, and the same postcode as the form if one was given.</li><li><code>check</code>: the postcode differs from the form, the score is between 0.4 and 0.6, or only the town was found (for example the person only wrote "Lyon"). The best guess is still added so a human can confirm in one glance.</li><li><code>not_found</code>: no result or a score under 0.4. Nothing is added, because a bad guess is worse than no guess.</li><li><code>skipped</code> (no address in the lead) and <code>error</code> (API error or no answer, with the message in <code>addressNote</code>).</li></ul>
+<p>The fields added are <code>addressLabel</code>, <code>addressPostcode</code>, <code>addressCity</code>, <code>addressDept</code>, <code>addressScore</code>, <code>addressType</code>, <code>addressLat</code>, <code>addressLon</code>, <code>addressStatus</code> and <code>addressNote</code>. The original <code>address</code> field is never changed.</p>
+<p>Tested in Node on 9 offline cases (French field names, spaced postcode, missing address, invalid postcode, town only, postcode mismatch, weak match, API 400, missing answers) and against the live geocoder with five sample addresses: "8 bd du Port 80000 Amiens" came back as <em>8 Boulevard du Port 80000 Amiens</em> (score 0.65, <code>ok</code>) and a made-up address with postcode 99999 as <code>not_found</code>. Not yet run inside a live n8n workflow. The 0.6 and 0.4 thresholds are a starting point: watch a few weeks of real leads and adjust.</p>
+<h2>What to do with a clean address</h2><ul><li><a href="route-leads-by-postcode-territory-n8n.html">Route the lead to the right technician or agent by postcode</a>, using <code>addressPostcode</code> instead of what was typed.</li><li>Feed <code>addressDept</code> into your <a href="instant-price-estimate-quote-request-n8n.html">instant price estimate</a> if your travel cost depends on distance.</li><li>Add a Google Maps link to your team alert: <code>https://www.google.com/maps?q={{ $json.addressLat }},{{ $json.addressLon }}</code>.</li><li>Ask for the address politely in your reply when the status is <code>check</code> or <code>not_found</code>, rather than guessing.</li></ul>
+<p>This covers addresses in France only (the BAN). For other countries, the same two Code nodes work with any geocoder that returns a label and a score, but check its terms first: many free geocoders forbid bulk or commercial use.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
