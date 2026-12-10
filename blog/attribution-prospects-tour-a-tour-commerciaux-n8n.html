@@ -1,0 +1,87 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attribuer les prospects tour à tour aux commerciaux avec n8n (poids, congés, même interlocuteur)</title><meta name="description" content="Répartissez équitablement les nouveaux prospects entre commerciaux avec un seul nœud Code n8n : tours pondérés, congés, prospect qui revient gardé par le même commercial, secours si personne n&#x27;est disponible. Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/attribution-prospects-tour-a-tour-commerciaux-n8n.html">
+<meta property="og:title" content="Attribuer les prospects tour à tour aux commerciaux avec n8n (poids, congés, même interlocuteur)"><meta property="og:description" content="Répartissez équitablement les nouveaux prospects entre commerciaux avec un seul nœud Code n8n : tours pondérés, congés, prospect qui revient gardé par le même commercial, secours si personne n&#x27;est disponible. Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Attribuer les prospects tour \u00e0 tour aux commerciaux avec n8n (poids, cong\u00e9s, m\u00eame interlocuteur)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Attribuer les prospects tour à tour aux commerciaux avec n8n (poids, congés, même interlocuteur)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Quand plusieurs personnes traitent les prospects, la règle « le premier qui le voit » donne tout au plus rapide, rien aux autres, et certains prospects attendent parce que chacun croit qu'un collègue s'en occupe. Une attribution <strong>tour à tour</strong> (round-robin) donne automatiquement chaque nouveau prospect à la personne suivante. Dans n8n, il suffit d'un nœud Code, sans tableur ni module payant.</p>
+<h2>Ce qu'il fait</h2><ul><li><strong>Des tours équitables</strong> qui continuent d'un prospect à l'autre, grâce à la mémoire du workflow (<code>$getWorkflowStaticData</code>).</li><li><strong>Des poids</strong> : donnez le poids 2 à un commercial expérimenté et il reçoit deux fois plus de prospects, répartis régulièrement (A B A C B A pour des poids 3/2/1), pas par paquets.</li><li><strong>Congés</strong> : mettez <code>active: false</code> et la personne est sautée jusqu'à son retour.</li><li><strong>Même prospect, même interlocuteur</strong> : si quelqu'un réécrit dans les <code>STICKY_DAYS</code> jours (30 par défaut), il retourne chez le commercial qui le connaît déjà, et le tour n'avance pas. Le nœud garde une empreinte courte de l'e-mail, pas l'e-mail lui-même.</li><li><strong>Secours</strong> : si personne n'est actif, les prospects vont à <code>FALLBACK</code> (par exemple l'adresse de l'agence) au lieu d'être perdus.</li><li>Ajoute <code>assignedTo</code>, <code>assignedEmail</code> et <code>assignReason</code> (<code>rotation</code>, <code>sticky</code> ou <code>no-active-rep</code>) et garde tous les autres champs.</li></ul>
+<h2>Le nœud Code</h2><p>Placez-le après votre déclencheur (<a href="formulaire-html-vers-webhook-n8n.html">webhook de formulaire HTML</a>, <a href="webhook-formulaire-tally-vers-n8n-prospect.html">Tally</a>...) et avant l'alerte. Mode <strong>Run Once for All Items</strong>, pour qu'un lot de prospects soit réparti dans l'ordre. Modifiez <code>REPS</code> et <code>FALLBACK</code> :</p>
+<pre><code>// Round-robin lead assignment. Code node, mode &quot;Run Once for All Items&quot;.
+// Edit REPS: weight 2 = gets twice as many leads; active false = on holiday, skipped.
+const REPS = [
+  { name: &#x27;Alice&#x27;, email: &#x27;alice@example.com&#x27;, weight: 1, active: true },
+  { name: &#x27;Bruno&#x27;, email: &#x27;bruno@example.com&#x27;, weight: 1, active: true },
+  { name: &#x27;Chloe&#x27;, email: &#x27;chloe@example.com&#x27;, weight: 1, active: true },
+];
+const FALLBACK = { name: &#x27;Office&#x27;, email: &#x27;office@example.com&#x27; }; // if nobody is active
+const STICKY_DAYS = 30;   // same lead email again within 30 days -&gt; same rep (0 = off)
+const MAX_MEMORY = 5000;  // remembered leads (hashed emails, not the emails themselves)
+
+const state = $getWorkflowStaticData(&#x27;global&#x27;);
+state.rr = state.rr || {};
+state.seen = state.seen || {};
+const now = Date.now(), DAY = 86400000;
+
+const reps = REPS.filter(r =&gt; r.active &amp;&amp; r.name &amp;&amp; Number(r.weight) &gt; 0)
+  .map(r =&gt; ({ ...r, weight: Math.min(100, Math.floor(Number(r.weight))) || 1 }));
+for (const k of Object.keys(state.rr)) if (!reps.some(r =&gt; r.name === k)) delete state.rr[k];
+
+// FNV-1a: stores a short fingerprint instead of the lead&#x27;s email address
+const fp = s =&gt; { let h = 0x811c9dc5; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; } return h.toString(36); };
+const emailOf = j =&gt; {
+  const b = j.body &amp;&amp; typeof j.body === &#x27;object&#x27; ? j.body : j;
+  const e = String(b.email || b.Email || b.courriel || b.mail || j.email || &#x27;&#x27;).trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) ? e : &#x27;&#x27;;
+};
+// smooth weighted round-robin: fair order, no bursts (A B A C B A for weights 3/2/1)
+const next = () =&gt; {
+  const total = reps.reduce((s, r) =&gt; s + r.weight, 0);
+  let best = null;
+  for (const r of reps) {
+    state.rr[r.name] = (state.rr[r.name] || 0) + r.weight;
+    if (!best || state.rr[r.name] &gt; state.rr[best.name]) best = r;
+  }
+  state.rr[best.name] -= total;
+  return best;
+};
+
+// forget old leads
+if (STICKY_DAYS &gt; 0) {
+  for (const [k, v] of Object.entries(state.seen)) if (now - v.at &gt; STICKY_DAYS * DAY) delete state.seen[k];
+} else state.seen = {};
+
+const out = [];
+for (const item of $input.all()) {
+  const email = emailOf(item.json);
+  const key = email ? fp(email) : &#x27;&#x27;;
+  let rep = null, reason = &#x27;rotation&#x27;;
+  if (!reps.length) { rep = FALLBACK; reason = &#x27;no-active-rep&#x27;; }
+  else {
+    const prev = key &amp;&amp; STICKY_DAYS &gt; 0 ? state.seen[key] : null;
+    const same = prev &amp;&amp; reps.find(r =&gt; r.name === prev.rep);
+    if (same) { rep = same; reason = &#x27;sticky&#x27;; } else rep = next();
+    if (key &amp;&amp; STICKY_DAYS &gt; 0) state.seen[key] = { rep: rep.name, at: now };
+  }
+  out.push({ json: { ...item.json, assignedTo: rep.name, assignedEmail: rep.email || &#x27;&#x27;, assignReason: reason } });
+}
+
+const keys = Object.keys(state.seen);
+if (keys.length &gt; MAX_MEMORY) {
+  keys.sort((a, b) =&gt; state.seen[a].at - state.seen[b].at)
+    .slice(0, keys.length - MAX_MEMORY).forEach(k =&gt; delete state.seen[k]);
+}
+return out;</code></pre>
+<p>Testé sous Node sur 10 cas : tours conservés d'une exécution à l'autre et dans un lot, poids 3/2/1 (ordre et répartition sur 600 prospects), prospect qui revient avec l'e-mail dans le body ou au premier niveau, en majuscules et avec espaces, expiration après 30 jours, commercial désactivé (son prospect qui revient est réattribué), personne d'actif, e-mail invalide, mémoire désactivée, et plafond de mémoire.</p>
+<h2>Ensuite, prévenir la bonne personne</h2><ul><li><strong>E-mail</strong> : nœud Send Email ou Gmail, destinataire <code>{{ $json.assignedEmail }}</code>.</li><li><strong>Messagerie</strong> : un message <a href="alerte-telegram-nouveau-prospect-n8n.html">Telegram</a> ou Slack à l'équipe qui commence par le nom du commercial, ou un nœud <strong>Switch</strong> sur <code>assignedTo</code> avec une sortie par personne.</li><li><strong>Tableur ou CRM</strong> : écrivez <code>assignedTo</code> dans une colonne « Responsable » pour voir qui suit quoi.</li><li>Ajoutez une <a href="alerte-prospect-sans-reponse-15-minutes-n8n.html">alerte d'escalade</a> : un prospect sans réponse du commercial désigné au bout de 15 minutes passe à quelqu'un d'autre.</li></ul>
+<h2>Bon à savoir</h2><ul><li><strong>Testez avec le workflow actif.</strong> n8n n'enregistre les données statiques que pour les exécutions lancées par le déclencheur d'un workflow actif (publié), pas pour les tests manuels : dans l'éditeur, chaque test repart du premier commercial.</li><li>Deux prospects arrivés au même instant peuvent s'exécuter en parallèle et lire le même tour. C'est rare pour une petite équipe ; si c'est important, vérifiez les totaux dans votre tableur une fois par mois.</li><li>Renommer un commercial remet sa place à zéro, et ses prospects mémorisés sont redistribués.</li><li>D'abord par secteur ? Utilisez l'<a href="attribuer-prospect-secteur-code-postal-n8n.html">attribution par code postal</a> et n'envoyez au tour à tour que les prospects hors secteur.</li><li>Pas exécuté dans une instance n8n réelle : le code a été testé sous Node avec une imitation de <code>$getWorkflowStaticData</code>. Envoyez trois prospects de test au workflow actif avant de vous y fier.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

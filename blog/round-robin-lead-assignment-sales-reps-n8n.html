@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Round-robin lead assignment to sales reps in n8n (weights, holidays, same lead same rep)</title><meta name="description" content="Share new leads fairly between sales reps with one n8n Code node: weighted turns, reps on holiday skipped, returning leads kept with the same rep, fallback when nobody is available. Tested code."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/round-robin-lead-assignment-sales-reps-n8n.html">
+<meta property="og:title" content="Round-robin lead assignment to sales reps in n8n (weights, holidays, same lead same rep)"><meta property="og:description" content="Share new leads fairly between sales reps with one n8n Code node: weighted turns, reps on holiday skipped, returning leads kept with the same rep, fallback when nobody is available. Tested code."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Round-robin lead assignment to sales reps in n8n (weights, holidays, same lead same rep)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Round-robin lead assignment to sales reps in n8n (weights, holidays, same lead same rep)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>When two or more people answer leads, "whoever sees it first" means the fastest person gets everything, the others get nothing, and some leads wait because everyone thinks someone else took them. A <strong>round-robin</strong> gives each new lead to the next person in turn, automatically. In n8n it takes one Code node, with no spreadsheet and no paid add-on.</p>
+<h2>What it does</h2><ul><li><strong>Fair turns</strong> that continue from one lead to the next, using the workflow's own memory (<code>$getWorkflowStaticData</code>).</li><li><strong>Weights</strong>: give an experienced closer weight 2 and they get twice as many leads, spread out evenly (A B A C B A for weights 3/2/1), not in bursts.</li><li><strong>Holidays</strong>: set <code>active: false</code> and that person is skipped until you turn them back on.</li><li><strong>Same lead, same person</strong>: if someone writes again within <code>STICKY_DAYS</code> (30 by default), they go back to the rep who already knows them, and the rotation does not move. The node stores a short fingerprint of the email, not the email itself.</li><li><strong>Fallback</strong>: if nobody is active, leads go to <code>FALLBACK</code> (for example the office address) instead of being lost.</li><li>Adds <code>assignedTo</code>, <code>assignedEmail</code> and <code>assignReason</code> (<code>rotation</code>, <code>sticky</code> or <code>no-active-rep</code>) and keeps every other field.</li></ul>
+<h2>The Code node</h2><p>Put it after your trigger (<a href="html-form-to-n8n-webhook.html">HTML form webhook</a>, <a href="tally-form-webhook-to-n8n-lead.html">Tally</a>...) and before the alert. Mode <strong>Run Once for All Items</strong>, so a batch of leads is shared out in order. Edit <code>REPS</code> and <code>FALLBACK</code>:</p>
+<pre><code>// Round-robin lead assignment. Code node, mode &quot;Run Once for All Items&quot;.
+// Edit REPS: weight 2 = gets twice as many leads; active false = on holiday, skipped.
+const REPS = [
+  { name: &#x27;Alice&#x27;, email: &#x27;alice@example.com&#x27;, weight: 1, active: true },
+  { name: &#x27;Bruno&#x27;, email: &#x27;bruno@example.com&#x27;, weight: 1, active: true },
+  { name: &#x27;Chloe&#x27;, email: &#x27;chloe@example.com&#x27;, weight: 1, active: true },
+];
+const FALLBACK = { name: &#x27;Office&#x27;, email: &#x27;office@example.com&#x27; }; // if nobody is active
+const STICKY_DAYS = 30;   // same lead email again within 30 days -&gt; same rep (0 = off)
+const MAX_MEMORY = 5000;  // remembered leads (hashed emails, not the emails themselves)
+
+const state = $getWorkflowStaticData(&#x27;global&#x27;);
+state.rr = state.rr || {};
+state.seen = state.seen || {};
+const now = Date.now(), DAY = 86400000;
+
+const reps = REPS.filter(r =&gt; r.active &amp;&amp; r.name &amp;&amp; Number(r.weight) &gt; 0)
+  .map(r =&gt; ({ ...r, weight: Math.min(100, Math.floor(Number(r.weight))) || 1 }));
+for (const k of Object.keys(state.rr)) if (!reps.some(r =&gt; r.name === k)) delete state.rr[k];
+
+// FNV-1a: stores a short fingerprint instead of the lead&#x27;s email address
+const fp = s =&gt; { let h = 0x811c9dc5; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; } return h.toString(36); };
+const emailOf = j =&gt; {
+  const b = j.body &amp;&amp; typeof j.body === &#x27;object&#x27; ? j.body : j;
+  const e = String(b.email || b.Email || b.courriel || b.mail || j.email || &#x27;&#x27;).trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) ? e : &#x27;&#x27;;
+};
+// smooth weighted round-robin: fair order, no bursts (A B A C B A for weights 3/2/1)
+const next = () =&gt; {
+  const total = reps.reduce((s, r) =&gt; s + r.weight, 0);
+  let best = null;
+  for (const r of reps) {
+    state.rr[r.name] = (state.rr[r.name] || 0) + r.weight;
+    if (!best || state.rr[r.name] &gt; state.rr[best.name]) best = r;
+  }
+  state.rr[best.name] -= total;
+  return best;
+};
+
+// forget old leads
+if (STICKY_DAYS &gt; 0) {
+  for (const [k, v] of Object.entries(state.seen)) if (now - v.at &gt; STICKY_DAYS * DAY) delete state.seen[k];
+} else state.seen = {};
+
+const out = [];
+for (const item of $input.all()) {
+  const email = emailOf(item.json);
+  const key = email ? fp(email) : &#x27;&#x27;;
+  let rep = null, reason = &#x27;rotation&#x27;;
+  if (!reps.length) { rep = FALLBACK; reason = &#x27;no-active-rep&#x27;; }
+  else {
+    const prev = key &amp;&amp; STICKY_DAYS &gt; 0 ? state.seen[key] : null;
+    const same = prev &amp;&amp; reps.find(r =&gt; r.name === prev.rep);
+    if (same) { rep = same; reason = &#x27;sticky&#x27;; } else rep = next();
+    if (key &amp;&amp; STICKY_DAYS &gt; 0) state.seen[key] = { rep: rep.name, at: now };
+  }
+  out.push({ json: { ...item.json, assignedTo: rep.name, assignedEmail: rep.email || &#x27;&#x27;, assignReason: reason } });
+}
+
+const keys = Object.keys(state.seen);
+if (keys.length &gt; MAX_MEMORY) {
+  keys.sort((a, b) =&gt; state.seen[a].at - state.seen[b].at)
+    .slice(0, keys.length - MAX_MEMORY).forEach(k =&gt; delete state.seen[k]);
+}
+return out;</code></pre>
+<p>Tested in Node on 10 cases: turns kept across executions and inside a batch, weights 3/2/1 (order and a 600-lead split), repeat lead by email in the body or at the top level with different case and spaces, sticky expiry after 30 days, a rep switched off (their returning lead is re-rotated), nobody active, an invalid email, sticky turned off, and the memory cap.</p>
+<h2>Then notify the right person</h2><ul><li><strong>Email</strong>: Send Email or Gmail node, To <code>{{ $json.assignedEmail }}</code>.</li><li><strong>Chat</strong>: one <a href="slack-new-lead-alert-n8n.html">Slack</a> or <a href="telegram-bot-new-lead-alert-n8n.html">Telegram</a> message to the team that starts with the rep's name, or a <strong>Switch</strong> on <code>assignedTo</code> with one output per person.</li><li><strong>Sheet or CRM</strong>: write <code>assignedTo</code> into an "Owner" column so you can see who has what.</li><li>Add an <a href="unanswered-lead-escalation-alert-n8n.html">escalation alert</a> so a lead the assigned rep does not answer in 15 minutes goes to someone else.</li></ul>
+<h2>Good to know</h2><ul><li><strong>Test with the workflow active.</strong> n8n saves static data only for executions started by the trigger of an active (published) workflow, not for manual test runs, so in the editor every test starts again from the first rep.</li><li>Two leads that arrive in the same instant can run in parallel and both read the same turn. That is rare for a small team; if it matters, check the counts in your sheet once a month.</li><li>Renaming a rep resets their place in the rotation, and their sticky leads are given out again.</li><li>Leads by area first? Use <a href="route-leads-by-postcode-territory-n8n.html">postcode territories</a> and send only the unmatched ones to the round-robin.</li><li>Not run in a live n8n instance: the code was tested in Node with a stand-in for <code>$getWorkflowStaticData</code>. Send three test leads to the active workflow before relying on it.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
