@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send an instant price estimate to quote requests in n8n (range, minimum, extras)</title><meta name="description" content="Reply to quote form requests within seconds with a price range: one tested n8n Code node with your price table, minimum price, extras, and a personal-quote fallback for big or unclear jobs."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/instant-price-estimate-quote-request-n8n.html">
+<meta property="og:title" content="Send an instant price estimate to quote requests in n8n (range, minimum, extras)"><meta property="og:description" content="Reply to quote form requests within seconds with a price range: one tested n8n Code node with your price table, minimum price, extras, and a personal-quote fallback for big or unclear jobs."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Send an instant price estimate to quote requests in n8n (range, minimum, extras)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Send an instant price estimate to quote requests in n8n (range, minimum, extras)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Most people who fill in a quote form want one thing first: a rough price. If they wait a day for it, many ask a competitor in the meantime. For simple jobs priced by size (cleaning per m², painting per room, lawn care per m²), n8n can send a <strong>price range in the first reply</strong>, within seconds, and keep the personal quote for the jobs that need one. One Code node, no paid add-on, no AI.</p>
+<h2>What it does</h2><ul><li>Reads the <strong>service</strong> and the <strong>size</strong> from the form, in the body or at the top level, whatever the field case (<code>service</code>, <code>prestation</code>, <code>area</code>, <code>surface</code>, <code>m2</code>...).</li><li>Understands <code>120 m²</code>, <code>1 200</code> and <code>85,5</code>, and matches services by name, by alias (<code>windows</code>, <code>vitres</code>) or inside a sentence.</li><li>Price = <code>base + perUnit × size</code>, never below <code>min</code>, plus optional extras such as +25 % for <code>urgent</code> when that box is ticked.</li><li>Shows a <strong>range</strong> (±15 % by default), rounded to 5, never a single exact figure, and always says it is an estimate, not a quote.</li><li>Unknown service, missing size or a job above <code>maxQty</code>: no price, <code>estimateOk: false</code> with the reason, and a polite "we will send you a personal quote" text instead.</li><li>Adds <code>estimateLow</code>, <code>estimateHigh</code>, <code>estimateText</code> and the other <code>estimate*</code> fields, and keeps every original field.</li></ul>
+<h2>The Code node</h2><p>Put it after your trigger (<a href="html-form-to-n8n-webhook.html">HTML form webhook</a>, <a href="tally-form-webhook-to-n8n-lead.html">Tally</a>...) and before the reply. Mode <strong>Run Once for All Items</strong>. Replace the example <code>SERVICES</code> with your own prices:</p>
+<pre><code>// Instant price estimate for quote requests. Code node, mode &quot;Run Once for All Items&quot;.
+// Edit SERVICES: price = base + perUnit * quantity, never below min. Big or unclear jobs -&gt; manual quote.
+const SERVICES = [
+  { name: &#x27;Window cleaning&#x27;, aliases: [&#x27;windows&#x27;, &#x27;vitres&#x27;], unit: &#x27;m²&#x27;, base: 30, perUnit: 2.5, min: 60, maxQty: 400 },
+  { name: &#x27;Office cleaning&#x27;, aliases: [&#x27;office&#x27;, &#x27;bureaux&#x27;], unit: &#x27;m²&#x27;, base: 0, perUnit: 1.8, min: 90, maxQty: 1500 },
+  { name: &#x27;Carpet cleaning&#x27;, aliases: [&#x27;carpet&#x27;, &#x27;moquette&#x27;], unit: &#x27;m²&#x27;, base: 20, perUnit: 4, min: 70, maxQty: 300 },
+];
+const EXTRAS = { urgent: 0.25, weekend: 0.15 }; // +25 % / +15 % when the form field is ticked
+const SPREAD = 0.15;      // shows a range: price -15 % to +15 %
+const ROUND_TO = 5;       // round to the nearest 5
+const CURRENCY = &#x27;EUR&#x27;;
+const LOCALE = &#x27;en-IE&#x27;;
+
+const norm = s =&gt; String(s ?? &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase().trim();
+const pick = (b, keys) =&gt; { for (const k of keys) for (const key of Object.keys(b)) if (norm(key) === k &amp;&amp; b[key] !== &#x27;&#x27; &amp;&amp; b[key] != null) return b[key]; return undefined; };
+const num = v =&gt; {
+  if (typeof v === &#x27;number&#x27;) return v;
+  const m = String(v ?? &#x27;&#x27;).replace(/(\d)[\s  &#x27;](?=\d{3}\b)/g, &#x27;$1&#x27;).match(/\d+(?:[.,]\d+)?/);
+  return m ? Number(m[0].replace(&#x27;,&#x27;, &#x27;.&#x27;)) : NaN;
+};
+const yes = v =&gt; v === true || /^(1|true|yes|oui|on|checked|x)$/.test(norm(Array.isArray(v) ? v[0] : v));
+const findService = v =&gt; {
+  const s = norm(v);
+  if (!s) return null;
+  return SERVICES.find(x =&gt; norm(x.name) === s || x.aliases.some(a =&gt; norm(a) === s))
+    || SERVICES.find(x =&gt; [x.name, ...x.aliases].some(a =&gt; s.includes(norm(a))));
+};
+const round = n =&gt; Math.round(n / ROUND_TO) * ROUND_TO;
+const money = n =&gt; new Intl.NumberFormat(LOCALE, { style: &#x27;currency&#x27;, currency: CURRENCY, maximumFractionDigits: 0 }).format(n);
+
+return $input.all().map(item =&gt; {
+  const j = item.json;
+  const b = j.body &amp;&amp; typeof j.body === &#x27;object&#x27; ? j.body : j;
+  const svc = findService(pick(b, [&#x27;service&#x27;, &#x27;prestation&#x27;, &#x27;type&#x27;, &#x27;job&#x27;]));
+  const qty = num(pick(b, [&#x27;quantity&#x27;, &#x27;qty&#x27;, &#x27;area&#x27;, &#x27;surface&#x27;, &#x27;size&#x27;, &#x27;m2&#x27;, &#x27;sqm&#x27;]));
+  let reason = &#x27;ok&#x27;;
+  if (!svc) reason = &#x27;unknown-service&#x27;;
+  else if (!(qty &gt; 0)) reason = &#x27;no-quantity&#x27;;
+  else if (svc.maxQty &amp;&amp; qty &gt; svc.maxQty) reason = &#x27;too-large&#x27;;
+  if (reason !== &#x27;ok&#x27;) {
+    return { json: { ...j, estimateOk: false, estimateReason: reason, estimateService: svc ? svc.name : &#x27;&#x27;,
+      estimateText: &#x27;Thanks for your request. We will send you a personal quote shortly.&#x27; } };
+  }
+  const extras = Object.keys(EXTRAS).filter(k =&gt; yes(pick(b, [k])));
+  let price = Math.max(svc.min, svc.base + svc.perUnit * qty);
+  for (const k of extras) price *= 1 + EXTRAS[k];
+  const low = Math.max(round(svc.min), round(price * (1 - SPREAD)));
+  const high = Math.max(low, round(price * (1 + SPREAD)));
+  const text = `Estimate for ${svc.name.toLowerCase()}, about ${qty} ${svc.unit}${extras.length ? &#x27; (&#x27; + extras.join(&#x27;, &#x27;) + &#x27;)&#x27; : &#x27;&#x27;}: ` +
+    `${money(low)} to ${money(high)}. This is an estimate, not a quote: we confirm the final price after a quick look at the job.`;
+  return { json: { ...j, estimateOk: true, estimateReason: &#x27;ok&#x27;, estimateService: svc.name, estimateQty: qty,
+    estimateExtras: extras, estimateLow: low, estimateHigh: high, estimateCurrency: CURRENCY, estimateText: text } };
+});</code></pre>
+<p>Tested in Node on 9 groups of cases: basic range, alias and accented field names, decimal comma and thousands separators, the minimum price, extras ticked in different ways (and unticked), unknown service, missing or invalid size, job too large, a service named inside a sentence, a batch of several leads, and the currency text.</p>
+<h2>Then reply</h2><ul><li>Add an <strong>IF</strong> node on <code>{{ $json.estimateOk }}</code>. True: send the <a href="contact-form-auto-reply-n8n.html">instant reply</a> with <code>{{ $json.estimateText }}</code> in it. False: send the normal "we will get back to you" reply.</li><li>Prefer to check before anything leaves? Create a <a href="gmail-draft-lead-reply-n8n.html">Gmail draft</a> with the estimate instead and send it yourself.</li><li>Write <code>estimateLow</code> and <code>estimateHigh</code> into your sheet: after a few weeks, compare them with your final prices and adjust <code>perUnit</code>.</li><li>Big jobs (<code>too-large</code>) are your best leads: send them to a <a href="n8n-telegram-hot-lead-alert.html">hot-lead alert</a> so you call back fast.</li></ul>
+<h2>Good to know</h2><ul><li>Only show prices you are ready to honour within the range. If a job really varies too much (roofs, renovation), leave it out of <code>SERVICES</code> so it always gets a personal quote.</li><li>Check the prices against your local rules on displaying prices (VAT included or not) and say which one applies in the text.</li><li>Not run in a live n8n instance: the code was tested in Node with a stand-in for <code>$input</code>. Send a few test requests before turning it on.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
