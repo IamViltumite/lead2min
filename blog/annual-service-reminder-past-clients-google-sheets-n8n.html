@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Annual service reminders for past clients from Google Sheets with n8n (boiler, chimney, AC, maintenance)</title><meta name="description" content="One row per client, last visit date and interval: n8n emails each client 30 days before their service is due and once more a week after, never twice, max 50 per run, opt-out respected. One tested Code node, free."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/annual-service-reminder-past-clients-google-sheets-n8n.html">
+<meta property="og:title" content="Annual service reminders for past clients from Google Sheets with n8n (boiler, chimney, AC, maintenance)"><meta property="og:description" content="One row per client, last visit date and interval: n8n emails each client 30 days before their service is due and once more a week after, never twice, max 50 per run, opt-out respected. One tested Code node, free."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Annual service reminders for past clients from Google Sheets with n8n (boiler, chimney, AC, maintenance)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Annual service reminders for past clients from Google Sheets with n8n (boiler, chimney, AC, maintenance)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Boiler checks, chimney sweeping, air-conditioning maintenance, pest control, a yearly car or garden visit: for many local businesses the easiest next job is a client you already served. The problem is remembering who is due, and when. This guide keeps one row per client in Google Sheets and lets n8n send each client a short reminder 30 days before their service is due, plus one last reminder a week after the date if they have not booked. One tested Code node, no paid tool.</p>
+<h2>The Clients sheet</h2><p>One row per client, with these columns (the names are read in any case, with or without spaces; French names also work):</p><ul><li><code>email</code>, <code>name</code>, <code>service</code> (for example "Boiler service"), <code>lang</code> (<code>fr</code> or empty for English).</li><li><code>lastService</code>: the date of the last visit, as <code>2026-03-14</code>, <code>14/03/2026</code> or a normal Sheets date.</li><li><code>intervalMonths</code>: 12 for a yearly service, 6 for twice a year. Empty or invalid means 12.</li><li><code>reminders</code>: write <code>no</code> or <code>stop</code> when a client asks for no more reminders.</li><li><code>remindersSent</code>: leave empty. The workflow writes keys like <code>2027-03-14:1</code> here so the same reminder is never sent twice.</li></ul>
+<p>When you do the next visit, update <code>lastService</code>. The due date moves a year ahead and the reminders start again on their own.</p>
+<h2>The workflow</h2><ol><li><strong>Schedule Trigger</strong>, every day at 9:00.</li><li><strong>Google Sheets</strong>, <em>Get Row(s)</em> from the Clients tab (all rows).</li><li><strong>Code</strong> node, mode <em>Run Once for All Items</em>, with the code below. It returns only the clients to remind today.</li><li><strong>Gmail</strong> or <strong>Send Email</strong>: To <code>{{ $json.email }}</code>, Subject <code>{{ $json.subject }}</code>, Text <code>{{ $json.text }}</code>.</li><li><strong>Google Sheets</strong>, <em>Update Row</em>: match on <code>row_number</code> and write <code>{{ $json.remindersSent }}</code> into <code>remindersSent</code>.</li></ol>
+<pre><code>// n8n Code node, mode &quot;Run Once for All Items&quot;. Input: rows of the Clients sheet (Google Sheets &quot;Get Row(s)&quot;).
+// Output: one item per reminder to send today. After sending, write remindersSent back to the row (match on row_number).
+const TIME_ZONE = &#x27;Europe/Paris&#x27;;      // &quot;today&quot; is computed in this zone
+const DEFAULT_INTERVAL_MONTHS = 12;    // used when intervalMonths is empty
+const FIRST_REMINDER_DAYS_BEFORE = 30; // reminder 1: this many days before the due date
+const SECOND_REMINDER_DAYS_AFTER = 7;  // reminder 2: this many days after the due date (0 = never)
+const MAX_DAYS_LATE = 60;              // older due dates are skipped (no surprise mail after a long gap)
+const MAX_PER_RUN = 50;
+const BOOKING_URL = &#x27;&#x27;;                // optional https link, e.g. your booking page
+const OPT_OUT = [&#x27;no&#x27;, &#x27;non&#x27;, &#x27;stop&#x27;, &#x27;unsubscribed&#x27;, &#x27;desabonne&#x27;, &#x27;false&#x27;, &#x27;0&#x27;];
+
+const DAY = 86400000;
+const pick = (o, names) =&gt; { for (const k of Object.keys(o)) if (names.includes(k.toLowerCase().normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ\s_-]/g, &#x27;&#x27;))) return o[k]; return undefined; };
+const clean = (v) =&gt; String(v ?? &#x27;&#x27;).trim();
+const fold = (s) =&gt; clean(s).toLowerCase().normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;);
+
+function todayUTC() {
+  const p = new Intl.DateTimeFormat(&#x27;en-CA&#x27;, { timeZone: TIME_ZONE, year: &#x27;numeric&#x27;, month: &#x27;2-digit&#x27;, day: &#x27;2-digit&#x27; }).formatToParts(new Date());
+  const g = (t) =&gt; Number(p.find((x) =&gt; x.type === t).value);
+  return Date.UTC(g(&#x27;year&#x27;), g(&#x27;month&#x27;) - 1, g(&#x27;day&#x27;));
+}
+function parseDate(v) { // returns UTC midnight ms or null
+  if (typeof v === &#x27;number&#x27; &amp;&amp; v &gt; 20000 &amp;&amp; v &lt; 80000) return Date.UTC(1899, 11, 30) + Math.round(v) * DAY; // Sheets serial
+  const s = clean(v); let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return mk(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/))) return mk(+m[3], +m[2], +m[1]);
+  if (/^\d{5}$/.test(s)) return parseDate(Number(s));
+  return null;
+}
+function mk(y, mo, d) { const t = Date.UTC(y, mo - 1, d), x = new Date(t); return x.getUTCMonth() === mo - 1 &amp;&amp; x.getUTCDate() === d ? t : null; }
+function addMonths(t, n) { // 31 Jan + 1 month = 28/29 Feb
+  const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth() + n, day = d.getUTCDate();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return Date.UTC(y, m, Math.min(day, last));
+}
+const iso = (t) =&gt; new Date(t).toISOString().slice(0, 10);
+const fr = (t) =&gt; iso(t).split(&#x27;-&#x27;).reverse().join(&#x27;/&#x27;);
+
+const today = todayUTC(), out = [];
+for (const item of $input.all()) {
+  if (out.length &gt;= MAX_PER_RUN) break;
+  const r = item.json || {};
+  const email = clean(pick(r, [&#x27;email&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;])).toLowerCase();
+  if (!/^[^\s@,;&lt;&gt;&quot;]+@[^\s@,;&lt;&gt;&quot;]+\.[a-z]{2,}$/i.test(email)) continue;
+  if (OPT_OUT.includes(fold(pick(r, [&#x27;reminders&#x27;, &#x27;rappels&#x27;, &#x27;optin&#x27;, &#x27;consent&#x27;])))) continue;
+  const last = parseDate(pick(r, [&#x27;lastservice&#x27;, &#x27;lastservicedate&#x27;, &#x27;derniereintervention&#x27;, &#x27;dateintervention&#x27;]));
+  if (last === null || last &gt; today) continue;
+  let months = Number(clean(pick(r, [&#x27;intervalmonths&#x27;, &#x27;intervalle&#x27;, &#x27;intervallemois&#x27;])) || DEFAULT_INTERVAL_MONTHS);
+  if (!Number.isInteger(months) || months &lt; 1 || months &gt; 120) months = DEFAULT_INTERVAL_MONTHS;
+  const due = addMonths(last, months), diff = Math.round((today - due) / DAY); // &gt;0 = late
+  if (diff &gt; MAX_DAYS_LATE) continue;
+  let stage = 0;
+  if (SECOND_REMINDER_DAYS_AFTER &gt; 0 &amp;&amp; diff &gt;= SECOND_REMINDER_DAYS_AFTER) stage = 2;
+  else if (diff &gt;= -FIRST_REMINDER_DAYS_BEFORE) stage = 1;
+  if (!stage) continue;
+  const sent = clean(pick(r, [&#x27;reminderssent&#x27;, &#x27;rappelsenvoyes&#x27;])).split(/[\s,;]+/).filter(Boolean);
+  const key = (s) =&gt; iso(due) + &#x27;:&#x27; + s;
+  if (sent.includes(key(stage)) || (stage === 1 &amp;&amp; sent.includes(key(2)))) continue;
+  const lang = /^fr/.test(fold(pick(r, [&#x27;lang&#x27;, &#x27;langue&#x27;]))) ? &#x27;fr&#x27; : &#x27;en&#x27;;
+  const name = clean(pick(r, [&#x27;name&#x27;, &#x27;nom&#x27;, &#x27;firstname&#x27;, &#x27;prenom&#x27;])).replace(/[\r\n]+/g, &#x27; &#x27;).slice(0, 60);
+  const service = clean(pick(r, [&#x27;service&#x27;, &#x27;prestation&#x27;])).replace(/[\r\n]+/g, &#x27; &#x27;).slice(0, 80) || (lang === &#x27;fr&#x27; ? &#x27;votre entretien&#x27; : &#x27;your service&#x27;);
+  const link = /^https:\/\/[^\s&quot;&lt;&gt;]+$/.test(BOOKING_URL) ? BOOKING_URL : &#x27;&#x27;;
+  let subject, text;
+  if (lang === &#x27;fr&#x27;) {
+    subject = stage === 1 ? `${service} : à prévoir avant le ${fr(due)}` : `${service} : la date est passée`;
+    text = `Bonjour${name ? &#x27; &#x27; + name : &#x27;&#x27;},\n\n` + (stage === 1
+      ? `Votre dernière intervention date du ${fr(last)}. ${service} est à refaire vers le ${fr(due)}.`
+      : `${service} était prévu vers le ${fr(due)}. Si c&#x27;est déjà fait, ignorez ce message.`) +
+      `\n\n${link ? &#x27;Choisissez un créneau : &#x27; + link : &#x27;Répondez à cet e-mail avec vos disponibilités.&#x27;}\n\nVous ne voulez plus de rappels ? Répondez STOP.`;
+  } else {
+    subject = stage === 1 ? `${service}: due by ${iso(due)}` : `${service}: now overdue`;
+    text = `Hello${name ? &#x27; &#x27; + name : &#x27;&#x27;},\n\n` + (stage === 1
+      ? `Your last visit was on ${iso(last)}. ${service} is due again around ${iso(due)}.`
+      : `${service} was due around ${iso(due)}. If it is already done, please ignore this email.`) +
+      `\n\n${link ? &#x27;Pick a time: &#x27; + link : &#x27;Reply to this email with a few times that suit you.&#x27;}\n\nNo more reminders? Reply STOP.`;
+  }
+  out.push({ json: { row_number: r.row_number, email, name, lang, dueDate: iso(due), daysFromDue: diff, stage, subject, text,
+    remindersSent: [...sent, key(stage)].slice(-6).join(&#x27; &#x27;) } });
+}
+return out;</code></pre>
+<h2>How it decides</h2><ul><li><strong>Due date</strong> = <code>lastService</code> + <code>intervalMonths</code>. A visit on 31 January with a 1-month interval is due on the last day of February, not in March.</li><li><strong>Reminder 1</strong> from 30 days before the due date. <strong>Reminder 2</strong> from 7 days after it, if the date in the sheet has not changed. Set <code>SECOND_REMINDER_DAYS_AFTER</code> to 0 for one reminder only.</li><li>If the workflow runs for the first time when a client is already more than a week late, the client gets only the second message, not both on the same day.</li><li>Due dates more than 60 days in the past are skipped, so switching the workflow on does not mail clients you have not seen for years. Change <code>MAX_DAYS_LATE</code> if you want.</li><li>Invalid emails, impossible dates (31/02) and future visit dates are skipped. At most 50 emails per run, so a mistake in the sheet cannot send hundreds of messages.</li><li>"Today" is computed in <code>TIME_ZONE</code> (Europe/Paris by default), not in the server's zone.</li><li>Put your booking page in <code>BOOKING_URL</code> (https only) to add a "Pick a time" link. Otherwise the email asks the client to reply with a few times.</li></ul>
+<p>Tested in Node on 18 checks: English and French rows, column names with accents and spaces, ISO, dd/mm/yyyy and Sheets serial dates, 6- and 12-month intervals, end-of-month dates (31 January, leap years), first and second reminder, nothing sent twice, too early, too late, future and impossible dates, opt-out, bad email, line breaks in names and the 50-email cap. The code above is the tested file. Not yet run on a live n8n instance.</p>
+<h2>Is it allowed?</h2><p>In the EU, emailing your own customers about a service similar to the one they bought is usually allowed if they could refuse when you collected their address and can refuse in every message (often called "soft opt-in"). Each email ends with "Reply STOP"; mark those clients <code>no</code> straight away, or add a <a href="unsubscribe-link-follow-up-emails-n8n.html">signed unsubscribe link</a>. This is not legal advice: check the rules in your country.</p>
+<h2>Related</h2><ul><li>Once the visit is booked, send <a href="appointment-reminders-google-calendar-n8n.html">appointment reminders from Google Calendar</a>.</li><li>Use the same sheet for leads that never became clients with <a href="stale-lead-digest-google-sheets-n8n.html">a daily stale-lead digest</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
