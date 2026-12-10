@@ -1,0 +1,80 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Envoyer un SMS à chaque nouveau prospect depuis votre téléphone Android avec n8n (passerelle SMS gratuite)</title><meta name="description" content="Envoyez un SMS de réponse immédiat à chaque nouveau prospect depuis votre propre téléphone Android avec SMS Gateway for Android (gratuit, open source) et n8n. Consentement, numéros E.164, texte FR/EN, nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/envoyer-sms-nouveau-prospect-telephone-android-n8n.html">
+<meta property="og:title" content="Envoyer un SMS à chaque nouveau prospect depuis votre téléphone Android avec n8n (passerelle SMS gratuite)"><meta property="og:description" content="Envoyez un SMS de réponse immédiat à chaque nouveau prospect depuis votre propre téléphone Android avec SMS Gateway for Android (gratuit, open source) et n8n. Consentement, numéros E.164, texte FR/EN, nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Envoyer un SMS \u00e0 chaque nouveau prospect depuis votre t\u00e9l\u00e9phone Android avec n8n (passerelle SMS gratuite)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Envoyer un SMS à chaque nouveau prospect depuis votre téléphone Android avec n8n (passerelle SMS gratuite)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Beaucoup de prospects ne lisent jamais leurs e-mails mais lisent toujours un SMS. Les API SMS coûtent en général par message et demandent un expéditeur vérifié. Si vous avez un téléphone Android avec une carte SIM, vous pouvez envoyer le SMS depuis ce téléphone : l'application gratuite et open source <strong>SMS Gateway for Android</strong> le transforme en API SMS que n8n appelle. Ce guide envoie un SMS de réponse court à chaque nouveau prospect qui a accepté d'être contacté, en français ou en anglais.</p>
+<h2>Ce qu'il faut</h2><ul><li>Un téléphone Android avec une SIM dont le forfait inclut les SMS (les messages partent et sont facturés par votre opérateur comme des SMS normaux).</li><li>L'application SMS Gateway for Android (licence Apache 2.0). Sa documentation indique que les modes serveur local et cloud sont gratuits.</li><li>n8n, et un formulaire déjà relié (<a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML</a>, <a href="webhook-formulaire-tally-vers-n8n-prospect.html">Tally</a>, <a href="google-forms-reponse-automatique-n8n.html">Google Forms</a>...).</li></ul>
+<h2>Étape 1 : choisir le mode</h2><ul><li><strong>Serveur cloud</strong> (fonctionne avec n8n Cloud ou tout n8n) : démarrez le service dans l'application, notez l'identifiant et le mot de passe générés, et envoyez vers <code>https://api.sms-gate.app/3rdparty/v1/messages</code>.</li><li><strong>Serveur local</strong> (n8n sur le même Wi-Fi, par exemple un PC à la maison) : activez <em>Local Server</em>, notez l'identifiant et le mot de passe affichés, et envoyez vers <code>http://IP-DU-TELEPHONE:8080/message</code>. Rien ne sort de votre réseau, mais n8n Cloud ne peut pas l'atteindre.</li></ul><p>Les deux utilisent l'authentification HTTP Basic et le même corps JSON.</p>
+<h2>Étape 2 : le nœud Code</h2><p>Après le déclencheur du formulaire, ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em> et collez :</p>
+<pre><code>// n8n Code node, &quot;Run Once for Each Item&quot;: build an SMS for SMS Gateway for Android
+// (POST /3rdparty/v1/messages cloud, or POST /message on the phone&#x27;s local server).
+const BUSINESS = &#x27;Atlas Plumbing&#x27;;         // your business name, first words of every SMS
+const DEFAULT_CC = &#x27;212&#x27;;                  // country code for national numbers (0612...); &#x27;33&#x27; for France
+const NATIONAL_LEN = 9;                    // digits after the leading 0 (9 for Morocco and France)
+const MAX_CHARS = 300;                     // about 2 SMS parts with plain characters
+const TTL_SECONDS = 3600;                  // give up if the phone is offline for an hour
+
+const j = $json;
+const pick = (...k) =&gt; { for (const x of k) if (j[x] != null &amp;&amp; String(j[x]).trim()) return String(j[x]).trim(); return &#x27;&#x27;; };
+
+// 1. phone -&gt; E.164, or refuse to guess
+function e164(raw) {
+  let s = String(raw || &#x27;&#x27;).replace(/[\s().\-\/]/g, &#x27;&#x27;);
+  if (s.startsWith(&#x27;00&#x27;)) s = &#x27;+&#x27; + s.slice(2);
+  if (/^\+\d{8,15}$/.test(s)) return s;
+  if (new RegExp(&#x27;^0\\d{&#x27; + NATIONAL_LEN + &#x27;}$&#x27;).test(s)) return &#x27;+&#x27; + DEFAULT_CC + s.slice(1);
+  return &#x27;&#x27;;
+}
+const phone = e164(pick(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;mobile&#x27;, &#x27;whatsapp&#x27;));
+
+// 2. consent: only text people who asked to be contacted by phone or SMS
+const c = pick(&#x27;smsConsent&#x27;, &#x27;consent&#x27;, &#x27;contactConsent&#x27;).toLowerCase();
+const consent = [&#x27;yes&#x27;, &#x27;oui&#x27;, &#x27;true&#x27;, &#x27;1&#x27;, &#x27;on&#x27;, &#x27;checked&#x27;].includes(c);
+
+// 3. first name, cleaned
+let first = pick(&#x27;firstName&#x27;, &#x27;prenom&#x27;, &#x27;name&#x27;, &#x27;nom&#x27;).replace(/&lt;[^&gt;]*&gt;/g, &#x27; &#x27;).trim().split(/\s+/)[0] || &#x27;&#x27;;
+first = first.replace(/[^\p{L}&#x27;\-]/gu, &#x27;&#x27;).slice(0, 30);
+if (first) first = first[0].toUpperCase() + first.slice(1).toLowerCase();
+
+// 4. message, FR or EN
+const fr = /^fr/i.test(pick(&#x27;lang&#x27;, &#x27;language&#x27;, &#x27;locale&#x27;));
+let text = fr
+  ? `Bonjour${first ? &#x27; &#x27; + first : &#x27;&#x27;}, ici ${BUSINESS}. Merci pour votre demande, nous vous rappelons très vite. Répondez STOP pour ne plus recevoir de SMS.`
+  : `Hi${first ? &#x27; &#x27; + first : &#x27;&#x27;}, this is ${BUSINESS}. Thanks for your request, we will call you back shortly. Reply STOP to opt out.`;
+if (text.length &gt; MAX_CHARS) text = text.slice(0, MAX_CHARS - 1) + &#x27;…&#x27;;
+
+// 5. stable id: the same lead submitted twice gives the same id, so the gateway can spot repeats
+const key = (pick(&#x27;submissionId&#x27;, &#x27;id&#x27;, &#x27;row_number&#x27;) || &#x27;&#x27;) + &#x27;|&#x27; + phone;
+let h = 5381; for (const ch of key) h = ((h * 33) ^ ch.codePointAt(0)) &gt;&gt;&gt; 0;
+const id = &#x27;lead-&#x27; + h.toString(36);
+
+let skip = &#x27;&#x27;;
+if (!phone) skip = &#x27;no valid phone&#x27;;
+else if (!consent) skip = &#x27;no SMS consent&#x27;;
+else if (/^(stop|unsubscribed|do-not-contact|opted-out)$/i.test(pick(&#x27;status&#x27;, &#x27;smsStatus&#x27;))) skip = &#x27;opted out&#x27;;
+
+return {
+  json: {
+    ...j,
+    sms_send: !skip,
+    sms_skip_reason: skip,
+    sms_phone: phone,
+    sms_body: skip ? null : { id, textMessage: { text }, phoneNumbers: [phone], ttl: TTL_SECONDS, withDeliveryReport: true },
+  },
+};</code></pre>
+<p>Ce qu'il fait :</p><ul><li><strong>Numéro au format E.164</strong>, exigé par la passerelle : <code>06 12 34 56 78</code> devient <code>+212612345678</code> avec l'indicatif par défaut (mettez <code>'33'</code> pour la France), <code>0033...</code> devient <code>+33...</code>. Un numéro sans indicatif qui ne suit pas le format national est refusé, pas deviné.</li><li><strong>Consentement d'abord</strong> : aucun SMS sans <code>smsConsent</code> (ou <code>consent</code>) à oui/yes/true/on. Ajoutez une case « J'accepte d'être contacté par SMS ». Les lignes au statut STOP, unsubscribed ou do-not-contact sont ignorées.</li><li>Un message court en français quand <code>lang</code> commence par <code>fr</code>, en anglais sinon, avec le nom de l'entreprise en tête, un prénom nettoyé (HTML retiré) et une ligne STOP.</li><li>Un <strong>id stable</strong> tiré de l'id de soumission et du numéro : si le même prospect arrive deux fois, la requête porte le même id.</li><li>Un <code>ttl</code> d'une heure : pas de SMS livré des heures plus tard si le téléphone était éteint.</li><li>Renvoie <code>sms_send</code>, <code>sms_skip_reason</code>, <code>sms_phone</code> et <code>sms_body</code>, et garde les champs d'origine.</li></ul>
+<p>Testé sous Node sur 10 cas : prospects anglais et français, consentement absent, numéro sans indicatif, numéro illisible, statut STOP, sans nom, HTML dans le nom, et le même prospect deux fois.</p>
+<h2>Étape 3 : envoyer</h2><ol><li><strong>IF</strong> <code>{{ $json.sms_send }}</code> est vrai.</li><li><strong>HTTP Request</strong> : méthode POST, URL de l'étape 1, Authentication <em>Generic Credential Type</em> &gt; <em>Basic Auth</em> avec l'identifiant et le mot de passe de l'application, Send Body JSON, <em>Specify Body</em> <em>Using JSON</em> : <code>{{ JSON.stringify($json.sms_body) }}</code>.</li><li>Facultatif : notez <code>sms_phone</code> et l'heure dans votre <a href="google-sheets-crm-prospects-n8n.html">feuille de prospects</a>.</li></ul>
+<h2>Bon à savoir</h2><ul><li>Réglez un délai entre messages et une limite par heure dans les paramètres de l'application ; un téléphone n'est pas un outil d'envoi en masse, et l'opérateur peut bloquer une SIM qui envoie trop.</li><li>N'écrivez qu'aux personnes qui ont demandé à être contactées et appliquez les STOP tout de suite. Les SMS marketing ont des règles plus strictes qu'une réponse à une demande ; vérifiez celles de votre pays.</li><li>Gardez le téléphone en charge et en Wi-Fi, et désactivez l'optimisation de batterie pour l'application, sinon les messages attendent.</li><li>Vous préférez envoyer vous-même en un geste ? Utilisez le <a href="lien-whatsapp-repondre-prospect-n8n.html">lien de réponse WhatsApp</a>, et recevez une alerte sur votre téléphone avec <a href="notification-push-ntfy-nouveau-prospect-n8n.html">ntfy</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
