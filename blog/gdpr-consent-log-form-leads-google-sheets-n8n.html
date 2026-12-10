@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GDPR consent log for form leads: record who agreed to marketing emails, to which wording and when, in Google Sheets with n8n</title><meta name="description" content="One append-only row per form submission: consent given, refused or not asked, text version and fingerprint, page without query string, masked IP. Marketing stays off on doubtful records. One tested n8n Code node, free."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/gdpr-consent-log-form-leads-google-sheets-n8n.html">
+<meta property="og:title" content="GDPR consent log for form leads: record who agreed to marketing emails, to which wording and when, in Google Sheets with n8n"><meta property="og:description" content="One append-only row per form submission: consent given, refused or not asked, text version and fingerprint, page without query string, masked IP. Marketing stays off on doubtful records. One tested n8n Code node, free."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"GDPR consent log for form leads: record who agreed to marketing emails, to which wording and when, in Google Sheets with n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>GDPR consent log for form leads: record who agreed to marketing emails, to which wording and when, in Google Sheets with n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>If you add form leads to a newsletter or send them offers later, the GDPR (and the UK GDPR) expects you to be able to show that each person agreed, to what wording, and when. A ticked box that only lives in your form tool is not much of a record. This guide writes one row per form submission into a separate, append-only "consent log" tab in Google Sheets with n8n: what the person answered, which version of the checkbox text they saw, the page, the time, and a masked IP. One tested Code node, no paid tool.</p>
+<p><em>This is a practical setup, not legal advice. Check your own obligations, for example with your national data protection authority.</em></p>
+<h2>Two things that are not consent</h2><ul><li><strong>Answering the request itself.</strong> When someone asks you for a quote or a call back, replying to that request does not need a marketing checkbox. The checkbox is for what comes after: newsletters, offers, re-engagement emails.</li><li><strong>A pre-ticked box.</strong> The box must be unticked by default and separate from "I accept the terms". The server cannot see whether your box was pre-ticked, so check your form HTML yourself.</li></ul>
+<h2>The form</h2><p>Add an unticked checkbox named <code>marketing_consent</code> (the node also reads <code>newsletter</code>, <code>optin</code>, <code>consent</code>, <code>rgpd</code>, <code>gdpr</code>), the exact sentence next to it, and two hidden fields: <code>consent_version</code> (for example <code>v1-2026-12</code>) and <code>page_url</code>. If you post a plain HTML form, see <a href="html-form-to-n8n-webhook.html">how to send an HTML form to an n8n webhook</a>. An unticked HTML checkbox is not sent at all: the node records that as <code>not_asked</code>, which also gives no consent.</p>
+<h2>The workflow</h2><ol><li><strong>Webhook</strong> (POST) that receives the form.</li><li><strong>Code</strong> node, mode <em>Run Once for All Items</em>, with the code below.</li><li><strong>Google Sheets</strong>, <em>Append Row</em> to a tab named <code>consent_log</code>, mapping each output field to a column. Only append: never update or delete rows in this tab, so it stays a history.</li><li><strong>IF</strong> <code>{{ $json.marketingConsent }}</code> is true → add the address to your mailing list (for example <a href="brevo-newsletter-signup-with-consent-n8n.html">Brevo with consent</a>). The false branch still sends your normal reply to the request.</li></ol>
+<pre><code>// n8n Code node, mode &quot;Run Once for All Items&quot;, right after the Webhook node.
+// Builds one consent-log row per form submission (append-only proof of what the person agreed to).
+const CURRENT_VERSION = &#x27;v1-2026-12&#x27;;
+// Exact wording shown next to the checkbox, per version. Never edit an old version: add a new one.
+const CONSENT_TEXTS = {
+  &#x27;v1-2026-12&#x27;: {
+    en: &#x27;I agree to receive occasional emails with tips and offers. I can unsubscribe at any time.&#x27;,
+    fr: &quot;J&#x27;accepte de recevoir des e-mails occasionnels (conseils et offres). Je peux me désinscrire à tout moment.&quot;,
+  },
+};
+const CONSENT_FIELDS = [&#x27;marketing_consent&#x27;, &#x27;marketingConsent&#x27;, &#x27;newsletter&#x27;, &#x27;optin&#x27;, &#x27;opt_in&#x27;, &#x27;consent&#x27;, &#x27;rgpd&#x27;, &#x27;gdpr&#x27;];
+const YES = [&#x27;true&#x27;, &#x27;on&#x27;, &#x27;yes&#x27;, &#x27;y&#x27;, &#x27;oui&#x27;, &#x27;1&#x27;, &#x27;checked&#x27;, &#x27;accept&#x27;, &#x27;accepted&#x27;, &#x27;agree&#x27;];
+const NO = [&#x27;false&#x27;, &#x27;off&#x27;, &#x27;no&#x27;, &#x27;n&#x27;, &#x27;non&#x27;, &#x27;0&#x27;, &#x27;unchecked&#x27;, &#x27;refuse&#x27;, &#x27;refused&#x27;, &#x27;declined&#x27;];
+
+// FNV-1a over UTF-8 bytes: a short fingerprint, not a security hash
+const fnv = (s) =&gt; { const b = unescape(encodeURIComponent(String(s))); let h = 0x811c9dc5; for (let k = 0; k &lt; b.length; k++) { h ^= b.charCodeAt(k); h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; } return h.toString(16).padStart(8, &#x27;0&#x27;); };
+const lower = (o) =&gt; { const r = {}; for (const [k, v] of Object.entries(o || {})) r[String(k).toLowerCase()] = v; return r; };
+const pick = (o, keys) =&gt; { for (const k of keys) { const v = o[k.toLowerCase()]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return v; } return undefined; };
+const answer = (v) =&gt; {
+  if (v === undefined) return &#x27;missing&#x27;;
+  if (Array.isArray(v)) v = v.length ? v[0] : &#x27;&#x27;;
+  if (v === true) return &#x27;yes&#x27;; if (v === false) return &#x27;no&#x27;;
+  const s = String(v).trim().toLowerCase();
+  if (YES.includes(s)) return &#x27;yes&#x27;; if (NO.includes(s)) return &#x27;no&#x27;;
+  return &#x27;unclear&#x27;;
+};
+const maskIp = (raw) =&gt; {
+  let ip = String(raw || &#x27;&#x27;).split(&#x27;,&#x27;)[0].trim().replace(/^::ffff:/i, &#x27;&#x27;);
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip.split(&#x27;.&#x27;).slice(0, 3).join(&#x27;.&#x27;) + &#x27;.0&#x27;;
+  if (/^[0-9a-f:]+$/i.test(ip) &amp;&amp; ip.includes(&#x27;:&#x27;)) {
+    if (ip.includes(&#x27;::&#x27;)) { const [a, b] = ip.split(&#x27;::&#x27;); const left = a ? a.split(&#x27;:&#x27;) : [], right = b ? b.split(&#x27;:&#x27;) : []; ip = [...left, ...Array(8 - left.length - right.length).fill(&#x27;0&#x27;), ...right].join(&#x27;:&#x27;); }
+    return ip.split(&#x27;:&#x27;).slice(0, 3).join(&#x27;:&#x27;) + &#x27;::&#x27;;
+  }
+  return &#x27;&#x27;;
+};
+const cleanUrl = (u) =&gt; { try { const x = new URL(String(u)); if (!/^https?:$/.test(x.protocol)) return &#x27;&#x27;; return x.origin + x.pathname; } catch (e) { return &#x27;&#x27;; } };
+
+return $input.all().map((item, i) =&gt; {
+  const j = item.json || {};
+  const body = lower(j.body &amp;&amp; typeof j.body === &#x27;object&#x27; ? j.body : j);
+  const headers = lower(j.headers);
+  const now = new Date().toISOString();
+  const email = String(pick(body, [&#x27;email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;]) || &#x27;&#x27;).trim().toLowerCase();
+  const lang = /^fr/i.test(String(pick(body, [&#x27;lang&#x27;, &#x27;language&#x27;, &#x27;langue&#x27;]) || headers[&#x27;accept-language&#x27;] || &#x27;&#x27;)) ? &#x27;fr&#x27; : &#x27;en&#x27;;
+  const sentVersion = String(pick(body, [&#x27;consent_version&#x27;, &#x27;consentVersion&#x27;]) || &#x27;&#x27;).trim();
+  const version = sentVersion || CURRENT_VERSION;
+  const texts = CONSENT_TEXTS[version];
+  const field = CONSENT_FIELDS.find((k) =&gt; pick(body, [k]) !== undefined) || &#x27;&#x27;;
+  const a = answer(field ? pick(body, [field]) : undefined);
+  let status = a === &#x27;yes&#x27; ? &#x27;given&#x27; : a === &#x27;no&#x27; ? &#x27;refused&#x27; : a === &#x27;missing&#x27; ? &#x27;not_asked&#x27; : &#x27;unclear&#x27;;
+  const problems = [];
+  if (!/^[^\s@,;&lt;&gt;()]+@[^\s@,;&lt;&gt;()]+\.[a-z]{2,}$/i.test(email)) problems.push(&#x27;invalid_email&#x27;);
+  if (!texts) problems.push(&#x27;unknown_version&#x27;);
+  if (status === &#x27;unclear&#x27;) problems.push(&#x27;unclear_answer&#x27;);
+  const consentText = texts ? texts[lang] || texts.en : &#x27;&#x27;;
+  const marketingConsent = status === &#x27;given&#x27; &amp;&amp; problems.length === 0;
+  return { json: {
+    consentId: fnv(email + &#x27;|&#x27; + now + &#x27;|&#x27; + i),
+    recordedAt: now,
+    email,
+    status,
+    marketingConsent,
+    consentVersion: version,
+    versionSource: sentVersion ? &#x27;form&#x27; : &#x27;default&#x27;,
+    consentLang: lang,
+    consentTextFingerprint: consentText ? fnv(consentText) : &#x27;&#x27;,
+    consentField: field,
+    sourcePage: cleanUrl(pick(body, [&#x27;page_url&#x27;, &#x27;pageUrl&#x27;, &#x27;page&#x27;, &#x27;url&#x27;]) || headers[&#x27;referer&#x27;] || headers[&#x27;origin&#x27;] || &#x27;&#x27;),
+    ipMasked: maskIp(headers[&#x27;x-forwarded-for&#x27;] || headers[&#x27;x-real-ip&#x27;] || headers[&#x27;cf-connecting-ip&#x27;] || &#x27;&#x27;),
+    problems: problems.join(&#x27;,&#x27;),
+  } };
+});</code></pre>
+<h2>What each row contains</h2><ul><li><code>status</code>: <code>given</code>, <code>refused</code>, <code>not_asked</code> (no consent field sent) or <code>unclear</code> (a value it does not recognise). Accepted answers include on, yes, oui, true, 1, checked.</li><li><code>marketingConsent</code>: true only when the status is <code>given</code> and nothing is wrong. An invalid email, an unclear answer or an unknown <code>consent_version</code> keeps it false and is listed in <code>problems</code>, so you never mail someone on a doubtful record.</li><li><code>consentVersion</code> and <code>versionSource</code>: the version sent by the form, or your current default. Put the full wording of each version in <code>CONSENT_TEXTS</code> and also in a <code>consent_texts</code> tab. When you change the wording, add a new version instead of editing the old one.</li><li><code>consentTextFingerprint</code>: a short FNV-1a fingerprint of the exact sentence in the person's language (English, or French if the form sends <code>lang=fr</code> or the browser asks for French). If someone later edits an old text in the code, its fingerprint no longer matches the rows. It is a check for mistakes, not a security hash.</li><li><code>sourcePage</code>: the page address without the query string (query strings often contain emails or tracking IDs). Only http and https addresses are kept.</li><li><code>ipMasked</code>: the IPv4 address with its last part set to 0, or the first three groups of an IPv6 address. Enough to show the request came from somewhere, without storing the full address. Behind a proxy the IP comes from <code>X-Forwarded-For</code>, which a sender can fake; treat it as a hint.</li><li><code>consentId</code> and <code>recordedAt</code>: a row ID and the UTC time the server received the form.</li></ul>
+<p>Tested in Node on 19 checks: Webhook body and headers, field names in any case, yes/no answers in English and French, true/false and array values, missing and unclear answers, unknown version, invalid email, IPv4, IPv6, <code>::ffff:</code> and junk IPs, query strings removed, <code>javascript:</code> URLs refused, referer fallback, French and English texts with different fingerprints, and two submissions in one run. The code above is the tested file. Not yet run on a live n8n instance.</p>
+<h2>Withdrawal and the rest of the chain</h2><ul><li>Withdrawing must be as easy as agreeing: add a <a href="unsubscribe-link-follow-up-emails-n8n.html">signed unsubscribe link</a> to every marketing email and log the unsubscribe as a new row with status <code>refused</code>.</li><li>When someone asks to be forgotten, follow the <a href="gdpr-erasure-request-delete-lead-google-sheets-n8n.html">erasure request flow</a>. Decide with your adviser whether the consent log is kept as proof or deleted too.</li><li>Keep the sheet private: share it only with people who need it.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
