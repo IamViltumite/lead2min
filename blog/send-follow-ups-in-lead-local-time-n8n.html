@@ -1,0 +1,112 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send SMS and WhatsApp follow-ups in the lead&#x27;s local time with n8n</title><meta name="description" content="Never text a lead at midnight: find their time zone from the form or phone country code, compute the next allowed sending window (lunch break, weekends, holidays, daylight saving) and hold the message with an n8n Wait node. Tested Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/send-follow-ups-in-lead-local-time-n8n.html">
+<meta property="og:title" content="Send SMS and WhatsApp follow-ups in the lead&#x27;s local time with n8n"><meta property="og:description" content="Never text a lead at midnight: find their time zone from the form or phone country code, compute the next allowed sending window (lunch break, weekends, holidays, daylight saving) and hold the message with an n8n Wait node. Tested Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Send SMS and WhatsApp follow-ups in the lead's local time with n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Send SMS and WhatsApp follow-ups in the lead&#x27;s local time with n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>An instant email reply to a new lead is fine at any hour. A text message or WhatsApp at 23:40 is not: it wakes people up and makes a small business look careless. The problem gets worse when your leads live in other time zones, for example a French agency with clients in Morocco, Réunion or Canada. This guide adds one Code node that works out the lead's local time and returns the next moment you are allowed to send, plus an n8n <strong>Wait</strong> node that holds the message until then.</p>
+<h2>How it works</h2><ol><li>The lead arrives (webhook, form, sheet).</li><li>A <strong>Code</strong> node finds the lead's time zone: a <code>timezone</code> field from the form first, then the phone's country code, then your default.</li><li>It checks your sending windows (for example 9:00-12:30 and 14:00-19:30, Monday to Saturday, no public holidays) in <em>that</em> time zone, and returns <code>sendNow</code> and <code>sendAt</code>.</li><li>A <strong>Wait</strong> node set to <em>At Specified Time</em> waits until <code>sendAt</code>, then your SMS or WhatsApp step runs.</li></ol>
+<h2>Step 1 (optional): capture the visitor's time zone in the form</h2><p>The most reliable source is the visitor's own browser. Add a hidden field to your form and fill it with one line of JavaScript:</p>
+<pre><code>&lt;input type="hidden" name="timezone" id="tz"&gt;
+&lt;script&gt;document.getElementById('tz').value = Intl.DateTimeFormat().resolvedOptions().timeZone;&lt;/script&gt;</code></pre>
+<p>It sends a name like <code>Europe/Paris</code> or <code>America/Montreal</code>. Without it, the code falls back to the phone number.</p>
+<h2>Step 2: the Code node</h2><p>Add a <strong>Code</strong> node in <em>Run Once for Each Item</em> mode and set the four settings at the top:</p>
+<pre><code>// Settings: adjust to your business
+const DEFAULT_TZ = &#x27;Europe/Paris&#x27;;            // used when the lead&#x27;s time zone is unknown
+const WINDOWS = [[&#x27;09:00&#x27;, &#x27;12:30&#x27;], [&#x27;14:00&#x27;, &#x27;19:30&#x27;]]; // allowed local send times
+const DAYS = [1, 2, 3, 4, 5, 6];              // 0 = Sunday ... 6 = Saturday
+const HOLIDAYS = [&#x27;2026-12-25&#x27;, &#x27;2027-01-01&#x27;]; // local dates, YYYY-MM-DD
+
+// Calling code -&gt; time zone, only for countries with one main time zone
+const CC_TZ = {
+  &#x27;33&#x27;: &#x27;Europe/Paris&#x27;, &#x27;32&#x27;: &#x27;Europe/Brussels&#x27;, &#x27;41&#x27;: &#x27;Europe/Zurich&#x27;, &#x27;352&#x27;: &#x27;Europe/Luxembourg&#x27;,
+  &#x27;377&#x27;: &#x27;Europe/Monaco&#x27;, &#x27;44&#x27;: &#x27;Europe/London&#x27;, &#x27;353&#x27;: &#x27;Europe/Dublin&#x27;, &#x27;34&#x27;: &#x27;Europe/Madrid&#x27;,
+  &#x27;351&#x27;: &#x27;Europe/Lisbon&#x27;, &#x27;39&#x27;: &#x27;Europe/Rome&#x27;, &#x27;49&#x27;: &#x27;Europe/Berlin&#x27;, &#x27;31&#x27;: &#x27;Europe/Amsterdam&#x27;,
+  &#x27;212&#x27;: &#x27;Africa/Casablanca&#x27;, &#x27;213&#x27;: &#x27;Africa/Algiers&#x27;, &#x27;216&#x27;: &#x27;Africa/Tunis&#x27;, &#x27;221&#x27;: &#x27;Africa/Dakar&#x27;,
+  &#x27;225&#x27;: &#x27;Africa/Abidjan&#x27;, &#x27;237&#x27;: &#x27;Africa/Douala&#x27;, &#x27;230&#x27;: &#x27;Indian/Mauritius&#x27;, &#x27;262&#x27;: &#x27;Indian/Reunion&#x27;,
+  &#x27;590&#x27;: &#x27;America/Guadeloupe&#x27;, &#x27;596&#x27;: &#x27;America/Martinique&#x27;, &#x27;594&#x27;: &#x27;America/Cayenne&#x27;
+};
+
+function validTz(tz) {
+  if (!tz || typeof tz !== &#x27;string&#x27;) return &#x27;&#x27;;
+  try { new Intl.DateTimeFormat(&#x27;en-US&#x27;, { timeZone: tz }); return tz; } catch (e) { return &#x27;&#x27;; }
+}
+
+function tzFromPhone(phone) {
+  let d = String(phone || &#x27;&#x27;).replace(/[^\d+]/g, &#x27;&#x27;);
+  if (d.startsWith(&#x27;00&#x27;)) d = &#x27;+&#x27; + d.slice(2);
+  if (!d.startsWith(&#x27;+&#x27;)) return &#x27;&#x27;;
+  d = d.slice(1);
+  for (const len of [3, 2, 1]) {
+    const tz = CC_TZ[d.slice(0, len)];
+    if (tz) return tz;
+  }
+  return &#x27;&#x27;;
+}
+
+function parts(ms, tz) {
+  const f = new Intl.DateTimeFormat(&#x27;en-US&#x27;, { timeZone: tz, hourCycle: &#x27;h23&#x27;, year: &#x27;numeric&#x27;, month: &#x27;2-digit&#x27;,
+    day: &#x27;2-digit&#x27;, hour: &#x27;2-digit&#x27;, minute: &#x27;2-digit&#x27;, second: &#x27;2-digit&#x27;, weekday: &#x27;short&#x27; });
+  const p = {};
+  for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
+  const wd = [&#x27;Sun&#x27;, &#x27;Mon&#x27;, &#x27;Tue&#x27;, &#x27;Wed&#x27;, &#x27;Thu&#x27;, &#x27;Fri&#x27;, &#x27;Sat&#x27;].indexOf(p.weekday);
+  return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, s: +p.second, wd };
+}
+
+// UTC instant of a local wall-clock time in tz (DST-safe for normal hours)
+function localToUtc(y, m, d, h, mi, tz) {
+  const want = Date.UTC(y, m - 1, d, h, mi);
+  let t = want;
+  for (let i = 0; i &lt; 3; i++) {
+    const p = parts(t, tz);
+    const shown = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi);
+    t += want - shown;
+  }
+  return t;
+}
+
+function toMin(hhmm) { const [h, m] = hhmm.split(&#x27;:&#x27;).map(Number); return h * 60 + m; }
+
+function planSend(lead, nowMs) {
+  const src = lead.body &amp;&amp; typeof lead.body === &#x27;object&#x27; ? { ...lead, ...lead.body } : lead;
+  let tz = validTz(src.timezone || src.time_zone || src.tz || src.fuseau);
+  let tzSource = tz ? &#x27;field&#x27; : &#x27;&#x27;;
+  if (!tz) { tz = tzFromPhone(src.phone || src.telephone || src.tel || src.whatsapp); if (tz) tzSource = &#x27;phone&#x27;; }
+  if (!tz) { tz = DEFAULT_TZ; tzSource = &#x27;default&#x27;; }
+
+  const now = parts(nowMs, tz);
+  const nowMin = now.h * 60 + now.mi;
+  for (let i = 0; i &lt;= 14; i++) {
+    const day = parts(Date.UTC(now.y, now.m - 1, now.d + i, 12), &#x27;UTC&#x27;);
+    const iso = `${day.y}-${String(day.m).padStart(2, &#x27;0&#x27;)}-${String(day.d).padStart(2, &#x27;0&#x27;)}`;
+    if (!DAYS.includes(day.wd) || HOLIDAYS.includes(iso)) continue;
+    for (const [a, b] of WINDOWS) {
+      const start = toMin(a), end = toMin(b);
+      if (i === 0 &amp;&amp; nowMin &gt;= end) continue;
+      if (i === 0 &amp;&amp; nowMin &gt;= start) {
+        return { timezone: tz, tzSource, sendNow: true, sendAt: new Date(nowMs).toISOString(), waitMinutes: 0 };
+      }
+      const at = localToUtc(day.y, day.m, day.d, Math.floor(start / 60), start % 60, tz);
+      return { timezone: tz, tzSource, sendNow: false, sendAt: new Date(at).toISOString(),
+        waitMinutes: Math.round((at - nowMs) / 60000) };
+    }
+  }
+  return { timezone: tz, tzSource, sendNow: true, sendAt: new Date(nowMs).toISOString(), waitMinutes: 0, note: &#x27;no window found&#x27; };
+}
+
+return { json: { ...$json, ...planSend($json, Date.now()) } };</code></pre>
+<p>What it returns, added to the lead:</p><ul><li><code>timezone</code> and <code>tzSource</code> (<code>field</code>, <code>phone</code> or <code>default</code>), so you can see why a time was chosen.</li><li><code>sendNow</code>: true when the lead's local time is inside a window.</li><li><code>sendAt</code>: the next allowed moment as an ISO date in UTC, and <code>waitMinutes</code>.</li></ul>
+<p>Details that matter:</p><ul><li>The phone must be in international format (<code>+33...</code> or <code>0033...</code>). Clean it first with the <a href="normalize-lead-phone-numbers-n8n.html">phone normalization node</a>.</li><li>Countries with several time zones (+1 USA/Canada, +7, +55, +61...) are deliberately not in the table: guessing would be wrong half the time. They use the form field or your default.</li><li>A time zone name that does not exist is ignored instead of crashing the workflow.</li><li>Daylight saving time is handled by the time zone database built into Node, so 9:00 stays 9:00 local before and after the clock change.</li></ul>
+<p>Tested in Node on 11 cases: country codes (France, Morocco, Réunion, +1 not guessed, national number), a lead inside a window, the lunch gap, late evening, Saturday night skipping Sunday, a public holiday, the form field winning over the phone, an invalid time zone name, summer time and the March clock change weekend. Not yet run inside a live n8n workflow.</p>
+<h2>Step 3: wait, then send</h2><ol><li><strong>IF</strong> <code>{{ $json.sendNow }}</code> is true: go straight to your send step.</li><li>False branch: a <strong>Wait</strong> node, <em>Resume</em> = <em>At Specified Time</em>, <em>Date and Time</em> = <code>{{ $json.sendAt }}</code>, then the same send step (an <a href="send-sms-to-new-lead-from-android-phone-n8n.html">SMS from your Android phone</a>, or a <a href="whatsapp-reply-link-new-lead-n8n.html">WhatsApp reply link</a> sent to you).</li><li>Before sending after a wait, re-read the lead in your sheet and skip it if someone already answered: the <a href="stop-follow-ups-when-lead-replies-n8n.html">reply detection guide</a> keeps a <code>status</code> column up to date.</li></ol>
+<h2>Good to know</h2><ul><li>Keep the <strong>email</strong> auto-reply instant: people expect it and it does not ring. Delay only what makes a phone buzz. For the email text at night, see the <a href="after-hours-lead-auto-reply-n8n.html">after-hours auto-reply</a>.</li><li>Waits longer than about a minute are stored in the n8n database, so they survive a restart; the workflow must stay active.</li><li>For multi-day sequences (day 1, day 3...), combine this with <a href="lead-follow-ups-business-days-only-n8n.html">business-day scheduling</a>: compute the day first, then pass the lead through this node.</li><li>Rules on unsolicited calls and texts differ by country (France, for example, limits phone canvassing to set weekday hours). Replying to someone who contacted you is different from cold prospecting, but check what applies to you.</li></ul><h2>Related guides</h2><ul><li><a href="round-robin-lead-assignment-sales-reps-n8n.html">Round-robin lead assignment to sales reps in n8n (weights, holidays, same lead same rep)</a></li><li><a href="instant-price-estimate-quote-request-n8n.html">Send an instant price estimate to quote requests in n8n (range, minimum, extras)</a></li><li><a href="save-lead-photos-google-drive-folder-n8n.html">Save photos sent with a quote form into one Google Drive folder per lead with n8n</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

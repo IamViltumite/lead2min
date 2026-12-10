@@ -1,0 +1,112 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Envoyer SMS et WhatsApp à l&#x27;heure locale du prospect avec n8n</title><meta name="description" content="Ne plus écrire à un prospect à minuit : trouvez son fuseau horaire via le formulaire ou l&#x27;indicatif du téléphone, calculez la prochaine plage d&#x27;envoi autorisée (pause de midi, week-ends, jours fériés, heure d&#x27;été) et retenez le message avec un nœud Wait de n8n. Nœud Code testé."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/relances-heure-locale-prospect-n8n.html">
+<meta property="og:title" content="Envoyer SMS et WhatsApp à l&#x27;heure locale du prospect avec n8n"><meta property="og:description" content="Ne plus écrire à un prospect à minuit : trouvez son fuseau horaire via le formulaire ou l&#x27;indicatif du téléphone, calculez la prochaine plage d&#x27;envoi autorisée (pause de midi, week-ends, jours fériés, heure d&#x27;été) et retenez le message avec un nœud Wait de n8n. Nœud Code testé."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Envoyer SMS et WhatsApp \u00e0 l'heure locale du prospect avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Envoyer SMS et WhatsApp à l&#x27;heure locale du prospect avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Une réponse automatique par e-mail à un nouveau prospect, c'est bien à toute heure. Un SMS ou un WhatsApp à 23 h 40, non : ça réveille, et ça donne l'image d'une entreprise négligente. C'est encore plus vrai quand vos prospects vivent dans d'autres fuseaux horaires, par exemple une agence française avec des clients au Maroc, à La Réunion ou au Canada. Ce guide ajoute un nœud Code qui calcule l'heure locale du prospect et renvoie le prochain moment où vous pouvez envoyer, plus un nœud <strong>Wait</strong> de n8n qui garde le message jusque-là.</p>
+<h2>Le principe</h2><ol><li>Le prospect arrive (webhook, formulaire, feuille).</li><li>Un nœud <strong>Code</strong> trouve son fuseau horaire : d'abord un champ <code>timezone</code> du formulaire, puis l'indicatif de son téléphone, sinon votre fuseau par défaut.</li><li>Il vérifie vos plages d'envoi (par exemple 9 h-12 h 30 et 14 h-19 h 30, du lundi au samedi, hors jours fériés) dans <em>ce</em> fuseau, et renvoie <code>sendNow</code> et <code>sendAt</code>.</li><li>Un nœud <strong>Wait</strong> réglé sur <em>At Specified Time</em> attend <code>sendAt</code>, puis votre étape SMS ou WhatsApp s'exécute.</li></ol>
+<h2>Étape 1 (facultative) : récupérer le fuseau du visiteur dans le formulaire</h2><p>La source la plus fiable est le navigateur du visiteur. Ajoutez un champ caché à votre formulaire et remplissez-le avec une ligne de JavaScript :</p>
+<pre><code>&lt;input type="hidden" name="timezone" id="tz"&gt;
+&lt;script&gt;document.getElementById('tz').value = Intl.DateTimeFormat().resolvedOptions().timeZone;&lt;/script&gt;</code></pre>
+<p>Il envoie un nom comme <code>Europe/Paris</code> ou <code>America/Montreal</code>. Sans lui, le code se rabat sur le numéro de téléphone.</p>
+<h2>Étape 2 : le nœud Code</h2><p>Ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em> et réglez les quatre paramètres du haut :</p>
+<pre><code>// Settings: adjust to your business
+const DEFAULT_TZ = &#x27;Europe/Paris&#x27;;            // used when the lead&#x27;s time zone is unknown
+const WINDOWS = [[&#x27;09:00&#x27;, &#x27;12:30&#x27;], [&#x27;14:00&#x27;, &#x27;19:30&#x27;]]; // allowed local send times
+const DAYS = [1, 2, 3, 4, 5, 6];              // 0 = Sunday ... 6 = Saturday
+const HOLIDAYS = [&#x27;2026-12-25&#x27;, &#x27;2027-01-01&#x27;]; // local dates, YYYY-MM-DD
+
+// Calling code -&gt; time zone, only for countries with one main time zone
+const CC_TZ = {
+  &#x27;33&#x27;: &#x27;Europe/Paris&#x27;, &#x27;32&#x27;: &#x27;Europe/Brussels&#x27;, &#x27;41&#x27;: &#x27;Europe/Zurich&#x27;, &#x27;352&#x27;: &#x27;Europe/Luxembourg&#x27;,
+  &#x27;377&#x27;: &#x27;Europe/Monaco&#x27;, &#x27;44&#x27;: &#x27;Europe/London&#x27;, &#x27;353&#x27;: &#x27;Europe/Dublin&#x27;, &#x27;34&#x27;: &#x27;Europe/Madrid&#x27;,
+  &#x27;351&#x27;: &#x27;Europe/Lisbon&#x27;, &#x27;39&#x27;: &#x27;Europe/Rome&#x27;, &#x27;49&#x27;: &#x27;Europe/Berlin&#x27;, &#x27;31&#x27;: &#x27;Europe/Amsterdam&#x27;,
+  &#x27;212&#x27;: &#x27;Africa/Casablanca&#x27;, &#x27;213&#x27;: &#x27;Africa/Algiers&#x27;, &#x27;216&#x27;: &#x27;Africa/Tunis&#x27;, &#x27;221&#x27;: &#x27;Africa/Dakar&#x27;,
+  &#x27;225&#x27;: &#x27;Africa/Abidjan&#x27;, &#x27;237&#x27;: &#x27;Africa/Douala&#x27;, &#x27;230&#x27;: &#x27;Indian/Mauritius&#x27;, &#x27;262&#x27;: &#x27;Indian/Reunion&#x27;,
+  &#x27;590&#x27;: &#x27;America/Guadeloupe&#x27;, &#x27;596&#x27;: &#x27;America/Martinique&#x27;, &#x27;594&#x27;: &#x27;America/Cayenne&#x27;
+};
+
+function validTz(tz) {
+  if (!tz || typeof tz !== &#x27;string&#x27;) return &#x27;&#x27;;
+  try { new Intl.DateTimeFormat(&#x27;en-US&#x27;, { timeZone: tz }); return tz; } catch (e) { return &#x27;&#x27;; }
+}
+
+function tzFromPhone(phone) {
+  let d = String(phone || &#x27;&#x27;).replace(/[^\d+]/g, &#x27;&#x27;);
+  if (d.startsWith(&#x27;00&#x27;)) d = &#x27;+&#x27; + d.slice(2);
+  if (!d.startsWith(&#x27;+&#x27;)) return &#x27;&#x27;;
+  d = d.slice(1);
+  for (const len of [3, 2, 1]) {
+    const tz = CC_TZ[d.slice(0, len)];
+    if (tz) return tz;
+  }
+  return &#x27;&#x27;;
+}
+
+function parts(ms, tz) {
+  const f = new Intl.DateTimeFormat(&#x27;en-US&#x27;, { timeZone: tz, hourCycle: &#x27;h23&#x27;, year: &#x27;numeric&#x27;, month: &#x27;2-digit&#x27;,
+    day: &#x27;2-digit&#x27;, hour: &#x27;2-digit&#x27;, minute: &#x27;2-digit&#x27;, second: &#x27;2-digit&#x27;, weekday: &#x27;short&#x27; });
+  const p = {};
+  for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
+  const wd = [&#x27;Sun&#x27;, &#x27;Mon&#x27;, &#x27;Tue&#x27;, &#x27;Wed&#x27;, &#x27;Thu&#x27;, &#x27;Fri&#x27;, &#x27;Sat&#x27;].indexOf(p.weekday);
+  return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, s: +p.second, wd };
+}
+
+// UTC instant of a local wall-clock time in tz (DST-safe for normal hours)
+function localToUtc(y, m, d, h, mi, tz) {
+  const want = Date.UTC(y, m - 1, d, h, mi);
+  let t = want;
+  for (let i = 0; i &lt; 3; i++) {
+    const p = parts(t, tz);
+    const shown = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi);
+    t += want - shown;
+  }
+  return t;
+}
+
+function toMin(hhmm) { const [h, m] = hhmm.split(&#x27;:&#x27;).map(Number); return h * 60 + m; }
+
+function planSend(lead, nowMs) {
+  const src = lead.body &amp;&amp; typeof lead.body === &#x27;object&#x27; ? { ...lead, ...lead.body } : lead;
+  let tz = validTz(src.timezone || src.time_zone || src.tz || src.fuseau);
+  let tzSource = tz ? &#x27;field&#x27; : &#x27;&#x27;;
+  if (!tz) { tz = tzFromPhone(src.phone || src.telephone || src.tel || src.whatsapp); if (tz) tzSource = &#x27;phone&#x27;; }
+  if (!tz) { tz = DEFAULT_TZ; tzSource = &#x27;default&#x27;; }
+
+  const now = parts(nowMs, tz);
+  const nowMin = now.h * 60 + now.mi;
+  for (let i = 0; i &lt;= 14; i++) {
+    const day = parts(Date.UTC(now.y, now.m - 1, now.d + i, 12), &#x27;UTC&#x27;);
+    const iso = `${day.y}-${String(day.m).padStart(2, &#x27;0&#x27;)}-${String(day.d).padStart(2, &#x27;0&#x27;)}`;
+    if (!DAYS.includes(day.wd) || HOLIDAYS.includes(iso)) continue;
+    for (const [a, b] of WINDOWS) {
+      const start = toMin(a), end = toMin(b);
+      if (i === 0 &amp;&amp; nowMin &gt;= end) continue;
+      if (i === 0 &amp;&amp; nowMin &gt;= start) {
+        return { timezone: tz, tzSource, sendNow: true, sendAt: new Date(nowMs).toISOString(), waitMinutes: 0 };
+      }
+      const at = localToUtc(day.y, day.m, day.d, Math.floor(start / 60), start % 60, tz);
+      return { timezone: tz, tzSource, sendNow: false, sendAt: new Date(at).toISOString(),
+        waitMinutes: Math.round((at - nowMs) / 60000) };
+    }
+  }
+  return { timezone: tz, tzSource, sendNow: true, sendAt: new Date(nowMs).toISOString(), waitMinutes: 0, note: &#x27;no window found&#x27; };
+}
+
+return { json: { ...$json, ...planSend($json, Date.now()) } };</code></pre>
+<p>Ce qu'il ajoute au prospect :</p><ul><li><code>timezone</code> et <code>tzSource</code> (<code>field</code>, <code>phone</code> ou <code>default</code>), pour comprendre pourquoi une heure a été choisie.</li><li><code>sendNow</code> : vrai quand l'heure locale du prospect est dans une plage.</li><li><code>sendAt</code> : le prochain moment autorisé, en date ISO UTC, et <code>waitMinutes</code>.</li></ul>
+<p>Les détails qui comptent :</p><ul><li>Le numéro doit être au format international (<code>+33...</code> ou <code>0033...</code>). Nettoyez-le d'abord avec le <a href="normaliser-numeros-telephone-prospects-n8n.html">nœud de normalisation des numéros</a>.</li><li>Les pays à plusieurs fuseaux (+1 États-Unis/Canada, +7, +55, +61...) ne sont volontairement pas dans la table : deviner serait faux une fois sur deux. Ils utilisent le champ du formulaire ou votre fuseau par défaut.</li><li>Un nom de fuseau qui n'existe pas est ignoré au lieu de faire planter le workflow.</li><li>L'heure d'été est gérée par la base de fuseaux intégrée à Node : 9 h reste 9 h locales avant et après le changement d'heure.</li></ul>
+<p>Testé sous Node sur 11 cas : indicatifs (France, Maroc, Réunion, +1 non deviné, numéro national), prospect dans une plage, pause de midi, fin de soirée, samedi soir qui saute le dimanche, jour férié, champ du formulaire prioritaire sur le téléphone, nom de fuseau invalide, heure d'été et week-end du changement d'heure de mars. Pas encore exécuté dans un vrai workflow n8n.</p>
+<h2>Étape 3 : attendre, puis envoyer</h2><ol><li><strong>IF</strong> <code>{{ $json.sendNow }}</code> est vrai : allez directement à l'étape d'envoi.</li><li>Branche fausse : un nœud <strong>Wait</strong>, <em>Resume</em> = <em>At Specified Time</em>, <em>Date and Time</em> = <code>{{ $json.sendAt }}</code>, puis la même étape d'envoi (un <a href="envoyer-sms-nouveau-prospect-telephone-android-n8n.html">SMS depuis votre téléphone Android</a>, ou un <a href="lien-whatsapp-repondre-prospect-n8n.html">lien de réponse WhatsApp</a> envoyé à vous-même).</li><li>Avant d'envoyer après une attente, relisez le prospect dans votre feuille et ignorez-le si quelqu'un a déjà répondu : le <a href="arreter-relances-quand-prospect-repond-n8n.html">guide de détection des réponses</a> tient une colonne <code>status</code> à jour.</li></ol>
+<h2>Bon à savoir</h2><ul><li>Gardez la réponse <strong>par e-mail</strong> instantanée : elle est attendue et ne sonne pas. Ne retardez que ce qui fait vibrer un téléphone. Pour le texte de l'e-mail la nuit, voir la <a href="reponse-automatique-hors-horaires-prospects-n8n.html">réponse automatique hors horaires</a>.</li><li>Les attentes de plus d'une minute environ sont stockées dans la base n8n : elles survivent à un redémarrage, mais le workflow doit rester actif.</li><li>Pour les séquences sur plusieurs jours (J1, J3...), combinez avec les <a href="relances-prospects-jours-ouvres-n8n.html">relances en jours ouvrés</a> : calculez d'abord le jour, puis faites passer le prospect par ce nœud.</li><li>En France, le démarchage téléphonique non sollicité est limité à certaines heures en semaine. Répondre à quelqu'un qui vous a contacté n'est pas du démarchage, mais vérifiez les règles qui s'appliquent à vous.</li></ul><h2>À lire aussi</h2><ul><li><a href="attribution-prospects-tour-a-tour-commerciaux-n8n.html">Attribuer les prospects tour à tour aux commerciaux avec n8n (poids, congés, même interlocuteur)</a></li><li><a href="estimation-prix-instantanee-demande-devis-n8n.html">Envoyer une estimation de prix instantanée aux demandes de devis avec n8n</a></li><li><a href="photos-prospect-dossier-google-drive-n8n.html">Ranger les photos d&#x27;une demande de devis dans un dossier Google Drive par prospect avec n8n</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
