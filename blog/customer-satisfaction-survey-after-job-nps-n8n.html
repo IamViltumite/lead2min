@@ -1,0 +1,120 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customer satisfaction survey after every job (NPS 0-10) with n8n and Google Sheets</title><meta name="description" content="One question the day after the job, 0 to 10, with signed links that cannot be faked and a page mail scanners cannot fill in. Scores and comments go to Google Sheets and unhappy customers trigger an alert. Four tested n8n Code nodes."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/customer-satisfaction-survey-after-job-nps-n8n.html">
+<meta property="og:title" content="Customer satisfaction survey after every job (NPS 0-10) with n8n and Google Sheets"><meta property="og:description" content="One question the day after the job, 0 to 10, with signed links that cannot be faked and a page mail scanners cannot fill in. Scores and comments go to Google Sheets and unhappy customers trigger an alert. Four tested n8n Code nodes."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Customer satisfaction survey after every job (NPS 0-10) with n8n and Google Sheets","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Customer satisfaction survey after every job (NPS 0-10) with n8n and Google Sheets</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Once a job is finished, the plumber, the cleaner, the solar installer or the estate agent moves on to the next one. The customer who was disappointed rarely calls to say so: they simply never come back and tell their friends. One short question the day after the job, "How likely are you to recommend us?" with a 0 to 10 scale, tells you who is happy, who is not, and why. This guide builds it with n8n and Google Sheets, free, with links that cannot be faked and a page that mail scanners cannot fill in by accident.</p>
+<h2>How it works</h2><ol><li><strong>Workflow 1, daily:</strong> n8n reads your <code>Jobs</code> tab, picks the jobs finished 1 to 14 days ago that have not been asked yet, and emails each customer eleven buttons from 0 to 10. Each link carries the job ID, an expiry date and an HMAC signature.</li><li><strong>Workflow 2, the answer:</strong> the click opens a small page with the score already selected and an optional comment box. Only the <em>Send</em> button (a POST) saves the answer, so security scanners that open every link in an email never record a fake score.</li><li>n8n checks the signature, writes the score, the category and the comment in the job's row, and alerts you at once when the score is 6 or less.</li></ol>
+<h2>The sheet</h2><p>A tab <code>Jobs</code> with the columns <code>jobId, name, email, lang, status, doneAt, unsubscribed, npsSentAt, npsScore, npsCategory, npsComment, npsAt</code>. <code>jobId</code> is a short unique code (letters, digits, <code>-</code> or <code>_</code>, for example <code>J-0142</code>). <code>status</code> becomes <code>done</code> when the job is finished, and <code>doneAt</code> takes the date, as <code>2026-12-08</code> or <code>08/12/2026</code>. If you already keep leads in a <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead CRM</a>, add these columns to the same file.</p>
+<h2>Workflow 1: send the survey</h2><ul><li><strong>Schedule Trigger</strong> once a day, for example 10:00 on weekdays.</li><li><strong>Google Sheets</strong>, <em>Get Row(s)</em> on the <code>Jobs</code> tab.</li><li>Code node <strong>Pick survey jobs</strong> (<em>Run Once for All Items</em>). It skips jobs not done, too recent (less than a day: let the customer see the result first), too old (over 14 days), already asked, opted out, with a broken email or ID, and sends at most one survey per person per run.</li></ul>
+<pre><code>// n8n Code node &quot;Pick survey jobs&quot; (Run Once for All Items), after Google Sheets &quot;Get Rows&quot; of the Jobs tab
+const WAIT_DAYS = 1;   // ask the day after the job, not the same evening
+const MAX_DAYS = 14;   // older jobs: too late to ask
+const LINK_DAYS = 30;  // how long the survey link works
+const DONE = [&#x27;done&#x27;, &#x27;completed&#x27;, &#x27;finished&#x27;, &#x27;termine&#x27;, &#x27;terminé&#x27;, &#x27;fini&#x27;];
+const parseDate = v =&gt; {
+  const s = String(v == null ? &#x27;&#x27; : v).trim();
+  const fr = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); // 08/12/2026 = 8 December
+  if (fr) return Date.UTC(+fr[3], +fr[2] - 1, +fr[1]);
+  return Date.parse(s);
+};
+const now = Date.now(), exp = Math.floor(now / 1000) + LINK_DAYS * 86400;
+const seenJobs = new Set(), seenEmails = new Set(), out = [];
+for (const { json: r } of $input.all()) {
+  if (!DONE.includes(String(r.status || &#x27;&#x27;).trim().toLowerCase())) continue;
+  if (String(r.npsSentAt || &#x27;&#x27;).trim()) continue;                                   // asked already
+  if (/^(yes|true|1|oui|x)$/i.test(String(r.unsubscribed || &#x27;&#x27;).trim())) continue;  // opted out
+  const email = String(r.email || &#x27;&#x27;).trim().toLowerCase();
+  if (!/^[^\s@&lt;&gt;&quot;&#x27;,;]+@[^\s@&lt;&gt;&quot;&#x27;,;]+\.[a-z]{2,}$/i.test(email)) continue;
+  const jobId = String(r.jobId || &#x27;&#x27;).trim();
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(jobId)) continue;
+  const done = parseDate(r.doneAt);
+  if (!Number.isFinite(done)) continue;
+  const age = (now - done) / 86400000;
+  if (age &lt; WAIT_DAYS || age &gt; MAX_DAYS) continue;
+  if (seenJobs.has(jobId) || seenEmails.has(email)) continue;                       // one survey per person per run
+  seenJobs.add(jobId); seenEmails.add(email);
+  const first = String(r.name || &#x27;&#x27;).trim().split(/\s+/)[0].replace(/[&lt;&gt;&amp;&quot;]/g, &#x27;&#x27;).slice(0, 40);
+  const lang = /^fr/i.test(String(r.lang || &#x27;&#x27;).trim()) ? &#x27;fr&#x27; : &#x27;en&#x27;;
+  out.push({ json: { row_number: r.row_number, jobId, email, name: first, lang, exp, payload: jobId + &#x27;|&#x27; + exp } });
+}
+return out;</code></pre>
+<ul><li><strong>Crypto</strong> node: action <em>Hmac</em>, type <em>SHA256</em>, value <code>{{ $json.payload }}</code>, secret = a long random string you keep only in n8n, encoding <em>hex</em>, property name <code>sig</code>.</li><li>Code node <strong>Build survey email</strong> (<em>Run Once for Each Item</em>). Set <code>BASE</code> to the production URL of the Webhook in workflow 2 and <code>BUSINESS</code> to your company name. The email is in French when <code>lang</code> starts with <code>fr</code>.</li></ul>
+<pre><code>// n8n Code node &quot;Build survey email&quot; (Run Once for Each Item), after Crypto node (HMAC SHA256 hex of payload -&gt; sig)
+const BASE = &#x27;https://YOUR-N8N/webhook/nps&#x27;; // production URL of the Webhook node in workflow 2
+const BUSINESS = &#x27;Your Company&#x27;;
+const T = {
+  en: { subject: &#x27;How did we do? One click&#x27;, hi: &#x27;Hello&#x27;, q: &#x27;How likely are you to recommend &#x27; + BUSINESS + &#x27; to a friend or colleague?&#x27;, lo: &#x27;0 = not at all&#x27;, hi10: &#x27;10 = extremely likely&#x27;, bye: &#x27;Thank you, it takes 10 seconds and helps us a lot.&#x27; },
+  fr: { subject: &#x27;Votre avis en un clic&#x27;, hi: &#x27;Bonjour&#x27;, q: &#x27;Quelle est la probabilité que vous recommandiez &#x27; + BUSINESS + &#x27; à un proche ou un collègue ?&#x27;, lo: &#x27;0 = pas du tout&#x27;, hi10: &#x27;10 = très probablement&#x27;, bye: &#x27;Merci, cela prend 10 secondes et nous aide beaucoup.&#x27; },
+};
+const t = T[$json.lang] || T.en;
+const sig = String($json.sig || &#x27;&#x27;).toLowerCase();
+if (!/^[a-f0-9]{64}$/.test(sig)) throw new Error(&#x27;No HMAC signature: check the Crypto node (property name sig, encoding hex)&#x27;);
+const esc = s =&gt; String(s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, c =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c]));
+const link = n =&gt; BASE + &#x27;?j=&#x27; + encodeURIComponent($json.jobId) + &#x27;&amp;x=&#x27; + $json.exp + &#x27;&amp;s=&#x27; + sig + &#x27;&amp;l=&#x27; + ($json.lang === &#x27;fr&#x27; ? &#x27;fr&#x27; : &#x27;en&#x27;) + &#x27;&amp;n=&#x27; + n;
+const cells = [...Array(11).keys()].map(n =&gt; &#x27;&lt;td style=&quot;padding:2px&quot;&gt;&lt;a href=&quot;&#x27; + esc(link(n)) + &#x27;&quot; style=&quot;display:inline-block;width:30px;padding:8px 0;text-align:center;border:1px solid #999;border-radius:4px;color:#111;text-decoration:none;font-family:sans-serif&quot;&gt;&#x27; + n + &#x27;&lt;/a&gt;&lt;/td&gt;&#x27;).join(&#x27;&#x27;);
+const hello = t.hi + ($json.name ? &#x27; &#x27; + $json.name : &#x27;&#x27;) + &#x27;,&#x27;;
+const html = &#x27;&lt;p&gt;&#x27; + esc(hello) + &#x27;&lt;/p&gt;&lt;p&gt;&#x27; + esc(t.q) + &#x27;&lt;/p&gt;&lt;table role=&quot;presentation&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&#x27; + cells + &#x27;&lt;/tr&gt;&lt;/table&gt;&lt;p style=&quot;color:#555;font-size:13px&quot;&gt;&#x27; + esc(t.lo) + &#x27; · &#x27; + esc(t.hi10) + &#x27;&lt;/p&gt;&lt;p&gt;&#x27; + esc(t.bye) + &#x27;&lt;/p&gt;&lt;p&gt;&#x27; + esc(BUSINESS) + &#x27;&lt;/p&gt;&#x27;;
+const text = hello + &#x27;\n\n&#x27; + t.q + &#x27;\n\n&#x27; + [...Array(11).keys()].map(n =&gt; n + &#x27;: &#x27; + link(n)).join(&#x27;\n&#x27;) + &#x27;\n\n&#x27; + t.bye + &#x27;\n&#x27; + BUSINESS;
+return { json: { ...$json, subject: t.subject, html, text } };</code></pre>
+<ul><li><strong>Gmail</strong> (or Send Email) to <code>{{ $json.email }}</code>, subject <code>{{ $json.subject }}</code>, HTML message <code>{{ $json.html }}</code>.</li><li><strong>Google Sheets</strong>, <em>Update Row</em>, match on <code>row_number</code>, set <code>npsSentAt</code> = <code>{{ $now.toISO() }}</code>. Put this node after the email so a failed send is retried the next day.</li></ul>
+<h2>Workflow 2: receive the answer</h2><ul><li><strong>Webhook</strong> node, path <code>nps</code>. In its settings turn on <em>Allow Multiple HTTP Methods</em> (GET and POST) and set <em>Respond</em> to <em>Using 'Respond to Webhook' Node</em>.</li><li>Code node <strong>Read survey link</strong> (<em>Run Once for Each Item</em>). Use the same <code>BUSINESS</code> name. A GET returns the form; a POST returns <code>action: save</code>; a broken, expired or out-of-range link returns <code>reject</code>.</li></ul>
+<pre><code>// n8n Code node &quot;Read survey link&quot; (Run Once for Each Item), after Webhook /nps (GET and POST)
+const BUSINESS = &#x27;Your Company&#x27;;
+const T = {
+  en: { title: &#x27;Your opinion&#x27;, q: &#x27;How likely are you to recommend &#x27; + BUSINESS + &#x27; to a friend or colleague?&#x27;, c: &#x27;What is the main reason for your score? (optional)&#x27;, btn: &#x27;Send my answer&#x27;, note: &#x27;Your answer is saved when you press the button.&#x27;, bad: &#x27;This link is invalid or has expired. Thank you anyway!&#x27; },
+  fr: { title: &#x27;Votre avis&#x27;, q: &#x27;Quelle est la probabilité que vous recommandiez &#x27; + BUSINESS + &#x27; à un proche ou un collègue ?&#x27;, c: &#x27;Quelle est la raison principale de votre note ? (facultatif)&#x27;, btn: &#x27;Envoyer ma réponse&#x27;, note: &#x27;Votre réponse est enregistrée quand vous cliquez sur le bouton.&#x27;, bad: &quot;Ce lien n&#x27;est pas valide ou a expiré. Merci quand même !&quot; },
+};
+const esc = s =&gt; String(s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, c =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c]));
+const posted = $json.body &amp;&amp; typeof $json.body === &#x27;object&#x27; &amp;&amp; String($json.body.go) === &#x27;1&#x27;;
+const src = posted ? $json.body : ($json.query || {});
+const lang = String(src.l || &#x27;&#x27;) === &#x27;fr&#x27; ? &#x27;fr&#x27; : &#x27;en&#x27;, t = T[lang];
+const page = inner =&gt; &#x27;&lt;!doctype html&gt;&lt;html lang=&quot;&#x27; + lang + &#x27;&quot;&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width&quot;&gt;&lt;title&gt;&#x27; + esc(t.title) + &#x27;&lt;/title&gt;&lt;body style=&quot;font-family:sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem&quot;&gt;&#x27; + inner + &#x27;&lt;/body&gt;&lt;/html&gt;&#x27;;
+const jobId = String(src.j || &#x27;&#x27;).trim(), sig = String(src.s || &#x27;&#x27;).trim().toLowerCase();
+const exp = Number(src.x), score = Number(String(src.n == null ? &#x27;&#x27; : src.n).trim() || NaN);
+const now = Math.floor(Date.now() / 1000);
+const valid = /^[A-Za-z0-9_-]{1,40}$/.test(jobId) &amp;&amp; /^[a-f0-9]{64}$/.test(sig)
+  &amp;&amp; Number.isInteger(exp) &amp;&amp; exp &gt;= now &amp;&amp; exp &lt;= now + 31 * 86400
+  &amp;&amp; Number.isInteger(score) &amp;&amp; score &gt;= 0 &amp;&amp; score &lt;= 10;
+if (!valid) return { json: { action: &#x27;reject&#x27;, html: page(&#x27;&lt;p&gt;&#x27; + esc(t.bad) + &#x27;&lt;/p&gt;&#x27;) } };
+if (!posted) {
+  // GET = the click in the email, or a mail scanner opening the link: show the form, save nothing
+  const radios = [...Array(11).keys()].map(n =&gt; &#x27;&lt;label style=&quot;display:inline-block;margin:2px;padding:6px 8px;border:1px solid #999;border-radius:4px&quot;&gt;&lt;input type=&quot;radio&quot; name=&quot;n&quot; value=&quot;&#x27; + n + &#x27;&quot;&#x27; + (n === score ? &#x27; checked&#x27; : &#x27;&#x27;) + &#x27;&gt; &#x27; + n + &#x27;&lt;/label&gt;&#x27;).join(&#x27;&#x27;);
+  const hidden = [[&#x27;j&#x27;, jobId], [&#x27;x&#x27;, exp], [&#x27;s&#x27;, sig], [&#x27;l&#x27;, lang], [&#x27;go&#x27;, &#x27;1&#x27;]].map(([k, v]) =&gt; &#x27;&lt;input type=&quot;hidden&quot; name=&quot;&#x27; + k + &#x27;&quot; value=&quot;&#x27; + esc(v) + &#x27;&quot;&gt;&#x27;).join(&#x27;&#x27;);
+  return { json: { action: &#x27;show&#x27;, html: page(&#x27;&lt;h1&gt;&#x27; + esc(t.title) + &#x27;&lt;/h1&gt;&lt;form method=&quot;post&quot;&gt;&lt;p&gt;&#x27; + esc(t.q) + &#x27;&lt;/p&gt;&lt;p&gt;&#x27; + radios + &#x27;&lt;/p&gt;&lt;p&gt;&lt;label&gt;&#x27; + esc(t.c) + &#x27;&lt;br&gt;&lt;textarea name=&quot;c&quot; rows=&quot;4&quot; maxlength=&quot;1000&quot; style=&quot;width:100%&quot;&gt;&lt;/textarea&gt;&lt;/label&gt;&lt;/p&gt;&#x27; + hidden + &#x27;&lt;button type=&quot;submit&quot;&gt;&#x27; + esc(t.btn) + &#x27;&lt;/button&gt;&lt;p style=&quot;color:#555;font-size:13px&quot;&gt;&#x27; + esc(t.note) + &#x27;&lt;/p&gt;&lt;/form&gt;&#x27;) } };
+}
+const comment = String(src.c || &#x27;&#x27;).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, &#x27;&#x27;).trim().slice(0, 1000);
+return { json: { action: &#x27;save&#x27;, jobId, exp, sig, score, comment, lang, payload: jobId + &#x27;|&#x27; + exp } };</code></pre>
+<ul><li><strong>Switch</strong> on <code>{{ $json.action }}</code>. For <code>show</code> and <code>reject</code>: <strong>Respond to Webhook</strong>, respond with Text <code>{{ $json.html }}</code> and the header <code>Content-Type: text/html; charset=utf-8</code>.</li><li>For <code>save</code>: a <strong>Crypto</strong> node with the same settings and the same secret as in workflow 1, but property name <code>calcSig</code>, then Code node <strong>Check and score</strong>:</li></ul>
+<pre><code>// n8n Code node &quot;Check and score&quot; (Run Once for Each Item), after Crypto node (HMAC SHA256 hex of payload -&gt; calcSig)
+const T = {
+  en: { thanks: &#x27;Thank you! Your answer has been saved. We read every reply.&#x27;, bad: &#x27;This link is invalid or has expired. Thank you anyway!&#x27; },
+  fr: { thanks: &#x27;Merci ! Votre réponse est enregistrée. Nous lisons chaque réponse.&#x27;, bad: &quot;Ce lien n&#x27;est pas valide ou a expiré. Merci quand même !&quot; },
+};
+const t = T[$json.lang] || T.en;
+const page = s =&gt; &#x27;&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width&quot;&gt;&lt;body style=&quot;font-family:sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem&quot;&gt;&lt;p&gt;&#x27; + s + &#x27;&lt;/p&gt;&lt;/body&gt;&#x27;;
+const got = String($json.sig || &#x27;&#x27;), want = String($json.calcSig || &#x27;&#x27;).toLowerCase();
+let diff = want.length === 64 &amp;&amp; got.length === want.length ? 0 : 1;
+for (let i = 0; i &lt; Math.min(got.length, want.length); i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+if (diff) return { json: { ok: false, html: page(t.bad) } };
+const score = $json.score;
+const category = score &gt;= 9 ? &#x27;promoter&#x27; : score &gt;= 7 ? &#x27;passive&#x27; : &#x27;detractor&#x27;;
+// a comment starting with = + - @ would run as a formula in Google Sheets: prefix it with an apostrophe
+const comment = /^[=+\-@]/.test($json.comment) ? &quot;&#x27;&quot; + $json.comment : $json.comment;
+return { json: { ok: true, jobId: $json.jobId, npsScore: score, npsCategory: category, npsComment: comment, npsAt: new Date().toISOString(), html: page(t.thanks) } };</code></pre>
+<ul><li><strong>IF</strong> <code>{{ $json.ok }}</code>. True: <strong>Google Sheets</strong> <em>Update Row</em> matched on <code>jobId</code>, writing <code>npsScore</code>, <code>npsCategory</code>, <code>npsComment</code> and <code>npsAt</code>. Both branches end with <strong>Respond to Webhook</strong> returning <code>{{ $json.html }}</code> as above.</li><li>After the sheet update, an <strong>IF</strong> on <code>{{ $json.npsCategory === 'detractor' }}</code> sends you an email or a <a href="n8n-telegram-hot-lead-alert.html">Telegram alert</a>: "Job {{ $json.jobId }}: score {{ $json.npsScore }}. {{ $json.npsComment }}". Call that customer the same day: a problem fixed quickly often turns an unhappy customer into a loyal one.</li></ul>
+<p>Answering twice simply overwrites the first answer, which is what you want if someone changes their mind. A link changed by hand (another job ID or another expiry) fails the signature check. Comments that start with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> get an apostrophe so Google Sheets never runs them as a formula.</p>
+<h2>Your score</h2><p>NPS is the percentage of promoters (9 or 10) minus the percentage of detractors (0 to 6). With scores in column I of the sheet: <code>=ROUND(100*(COUNTIF(I:I,"&gt;=9")-COUNTIF(I:I,"&lt;=6"))/COUNT(I:I))</code>. With a few dozen answers a year, read the comments rather than the number: they tell you what to fix.</p>
+<h2>What it was tested with</h2><p>The four Code nodes were run in Node with 13 tests: eleven job rows (too recent, too old, already asked, opted out, not done, bad email, bad ID, the same person twice, a French <code>08/12/2026</code> date, no date), the email with 11 signed links, a GET that only shows the form even with <code>go=1</code> in the URL, scores 11, empty and 7.5 rejected, expired links, a forged job ID with a valid-looking signature, and a comment starting with <code>=</code>. Not yet run inside a live n8n workflow: test it once with your own email before switching it on.</p>
+<h2>Good to know</h2><ul><li>Ask once per job. No reminders: a satisfaction survey that chases people annoys them.</li><li>Do not use the score to decide who gets asked for a public review. Google forbids asking only happy customers ("review gating"). Ask everyone with the <a href="ask-customers-google-review-after-job-n8n.html">review request workflow</a> and keep this survey separate.</li><li>The page works only after the customer presses <em>Send</em>, so a few clicks will not become answers. That is the price of never recording a score that a scanner made up.</li><li>Honour opt-outs: fill <code>unsubscribed</code> when someone asks not to receive emails, for example with a <a href="unsubscribe-link-follow-up-emails-n8n.html">signed unsubscribe link</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
