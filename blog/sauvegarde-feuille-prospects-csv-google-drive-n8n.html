@@ -1,0 +1,51 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sauvegarder chaque nuit votre feuille de prospects Google Sheets en CSV sur Google Drive avec n8n</title><meta name="description" content="Un mauvais tri ou une ligne supprimée peut effacer vos prospects. Un workflow n8n gratuit enregistre chaque nuit un CSV daté de toute la feuille dans un dossier Drive privé : toutes les colonnes, guillemets corrects, accents Excel et protection contre l&#x27;injection de formules (testé)."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/sauvegarde-feuille-prospects-csv-google-drive-n8n.html">
+<meta property="og:title" content="Sauvegarder chaque nuit votre feuille de prospects Google Sheets en CSV sur Google Drive avec n8n"><meta property="og:description" content="Un mauvais tri ou une ligne supprimée peut effacer vos prospects. Un workflow n8n gratuit enregistre chaque nuit un CSV daté de toute la feuille dans un dossier Drive privé : toutes les colonnes, guillemets corrects, accents Excel et protection contre l&#x27;injection de formules (testé)."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Sauvegarder chaque nuit votre feuille de prospects Google Sheets en CSV sur Google Drive avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Sauvegarder chaque nuit votre feuille de prospects Google Sheets en CSV sur Google Drive avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si vos prospects sont dans une seule feuille Google Sheets, cette feuille, c'est votre activité. Un tri appliqué à une seule colonne, un collègue qui supprime des lignes par erreur, un workflow qui écrase la mauvaise plage : le dégât est souvent remarqué plusieurs jours après. L'historique des versions aide, mais restaurer toute la feuille efface aussi tout ce qui est arrivé depuis. Une copie CSV datée chaque nuit est une assurance simple : vous ouvrez le fichier de la veille, vous voyez ce qui a changé et vous recopiez seulement les lignes perdues. Ce guide la met en place avec n8n et Google Drive, gratuitement.</p>
+<h2>Le workflow</h2><ol><li><strong>Schedule Trigger</strong> : chaque jour à 02:00.</li><li><strong>Google Sheets : Get Row(s)</strong> sur votre feuille de prospects, sans filtre, pour lire toutes les lignes.</li><li>Nœud <strong>Code</strong> (ci-dessous) : transforme toutes les lignes en un fichier CSV.</li><li><strong>Google Drive : Upload</strong> : <em>Input Data Field Name</em> = <code>data</code>, <em>File Name</em> = <code>{{ $json.fileName }}</code>, dossier parent = un dossier privé comme <code>Sauvegardes prospects</code>.</li></ol>
+<h2>Le nœud Code</h2><p>Mode <em>Run Once for All Items</em>. Il construit le fichier en mémoire et le sort en données binaires, prêt pour le nœud Drive. Pour Excel en français, passez <code>SEPARATOR</code> à <code>';'</code> :</p>
+<pre><code>// Settings
+const EXCLUDE = [&#x27;row_number&#x27;];        // columns you do not want in the backup
+const PREFIX = &#x27;leads&#x27;;                // file name: leads-2026-12-10.csv
+const SEPARATOR = &#x27;,&#x27;;                 // use &#x27;;&#x27; if Excel in French opens it in one column
+const EXCEL_BOM = true;                // lets Excel read accents (é, ç) correctly
+
+const rows = $input.all().map(i =&gt; i.json);
+const cols = [];
+for (const r of rows) for (const k of Object.keys(r)) if (!cols.includes(k) &amp;&amp; !EXCLUDE.includes(k)) cols.push(k);
+
+function cell(v) {
+  if (v === null || v === undefined) return &#x27;&#x27;;
+  let s = typeof v === &#x27;object&#x27; ? JSON.stringify(v) : String(v);
+  // Neutralise formulas: a lead typing =HYPERLINK(...) must stay text when the file is opened
+  if (/^[=+\-@\t\r]/.test(s) &amp;&amp; !/^[+-]?\d+([.,]\d+)?$/.test(s)) s = &quot;&#x27;&quot; + s;
+  if (s.includes(SEPARATOR) || /[&quot;\r\n]/.test(s)) s = &#x27;&quot;&#x27; + s.replace(/&quot;/g, &#x27;&quot;&quot;&#x27;) + &#x27;&quot;&#x27;;
+  return s;
+}
+
+const lines = [cols.map(cell).join(SEPARATOR)];
+for (const r of rows) lines.push(cols.map(c =&gt; cell(r[c])).join(SEPARATOR));
+const csv = (EXCEL_BOM ? &#x27;﻿&#x27; : &#x27;&#x27;) + lines.join(&#x27;\r\n&#x27;) + &#x27;\r\n&#x27;;
+const day = new Date().toISOString().slice(0, 10);
+const fileName = `${PREFIX}-${day}.csv`;
+
+return [{
+  json: { fileName, rowCount: rows.length, columns: cols.length, empty: rows.length === 0 },
+  binary: { data: { data: Buffer.from(csv, &#x27;utf8&#x27;).toString(&#x27;base64&#x27;), mimeType: &#x27;text/csv&#x27;, fileName } }
+}];</code></pre>
+<p>Ce qu'il gère :</p><ul><li><strong>Toutes les colonnes, même les nouvelles.</strong> L'en-tête réunit toutes les colonnes trouvées, dans leur ordre d'apparition : une colonne ajoutée la semaine dernière n'est pas perdue en silence. <code>row_number</code> (ajouté par n8n) est exclu.</li><li><strong>Un CSV correct.</strong> Virgules, guillemets et retours à la ligne dans un message sont mis entre guillemets selon la norme (RFC 4180), les lignes finissent par CRLF et un BOM UTF-8 permet à Excel d'afficher les accents.</li><li><strong>Injection de formules.</strong> Le texte des prospects vient du public. Un nom comme <code>=HYPERLINK(...)</code> ou <code>@SUM(...)</code> s'exécuterait comme une formule à l'ouverture dans Excel. Ces cellules reçoivent une apostrophe devant et restent du texte. Les vrais nombres comme <code>-12</code> ou un numéro <code>+33612345678</code> restent intacts.</li></ul>
+<p>Testé dans Node : accents et guillemets, retour à la ligne dans un message, noms qui ressemblent à des formules, nombre négatif, valeur objet, colonne manquante, exécution vide et option point-virgule. Pas encore exécuté dans un workflow n8n réel.</p>
+<h2>Bon à savoir</h2><ul><li>Si la feuille est vide, Get Row(s) ne renvoie rien et le workflow s'arrête là : aucun fichier vide n'est envoyé.</li><li>La sauvegarde contient les mêmes données personnelles que la feuille. Gardez le dossier Drive privé, ne le partagez pas par lien et supprimez les anciennes copies : une sauvegarde qui garde les prospects pour toujours annule l'intérêt d'<a href="rgpd-anonymiser-anciens-prospects-google-sheets-n8n.html">anonymiser les anciens prospects</a>. Supprimer une fois par mois à la main les fichiers de plus de 30 jours suffit pour la plupart des petites entreprises.</li><li>Ajoutez un <a href="alerte-erreur-workflow-n8n-prospects.html">workflow d'erreur</a> pour être prévenu si l'accès Google expire et que les sauvegardes s'arrêtent.</li><li>Avant de nettoyer votre feuille, par exemple avec le <a href="trouver-doublons-prospects-google-sheets-n8n.html">détecteur de doublons</a>, lancez la sauvegarde une fois à la main.</li><li>Vous partez de zéro ? Voir le guide <a href="google-sheets-crm-prospects-n8n.html">CRM prospects Google Sheets</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
