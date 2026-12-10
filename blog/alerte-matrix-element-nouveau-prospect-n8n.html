@@ -1,0 +1,73 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alerte nouveau prospect dans un salon Matrix / Element avec n8n</title><meta name="description" content="Publiez chaque nouveau prospect dans le salon de votre équipe sur Element (Matrix) depuis n8n : HTML sûr, pas de @room, ID de transaction anti-doublon, mode privé. Nœud Code testé, gratuit."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/alerte-matrix-element-nouveau-prospect-n8n.html">
+<meta property="og:title" content="Alerte nouveau prospect dans un salon Matrix / Element avec n8n"><meta property="og:description" content="Publiez chaque nouveau prospect dans le salon de votre équipe sur Element (Matrix) depuis n8n : HTML sûr, pas de @room, ID de transaction anti-doublon, mode privé. Nœud Code testé, gratuit."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Alerte nouveau prospect dans un salon Matrix / Element avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Alerte nouveau prospect dans un salon Matrix / Element avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Si votre équipe discute déjà sur <strong>Element</strong> (ou une autre application Matrix), l'alerte la plus simple est un message dans un salon partagé : tout le monde le voit, quelqu'un répond « je prends » dans le fil, et il n'y a aucun outil de plus à payer. Matrix est un standard ouvert ; un compte sur matrix.org est gratuit, et vous pouvez aussi utiliser votre propre serveur. Ce guide envoie un message propre par prospect depuis n8n, avec un nœud Code et un HTTP Request.</p>
+<h2>Ce qu'il faut</h2><ul><li>Un salon Matrix pour les prospects, par exemple « Prospects », dont votre équipe est membre.</li><li>Un <strong>compte bot séparé</strong> (par exemple <code>@prospects-bot:matrix.org</code>). N'utilisez pas votre compte personnel : son token peut lire toutes vos discussions.</li><li>Un flux de prospects dans n8n (<a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML</a>, <a href="webhook-formulaire-tally-vers-n8n-prospect.html">Tally</a>...).</li></ul>
+<h2>Étape 1 : compte bot, salon et token</h2><ol><li>Créez le compte bot et connectez-vous à Element avec lui dans une fenêtre de navigation privée.</li><li>Depuis votre compte, invitez le bot dans le salon ; acceptez l'invitation avec le bot.</li><li>ID du salon : dans Element, <em>Paramètres du salon</em> &gt; <em>Avancé</em> &gt; <em>Identifiant interne du salon</em> (il commence par <code>!</code>).</li><li>Token d'accès : avec le bot, <em>Paramètres</em> &gt; <em>Aide et À propos</em> &gt; <em>Avancé</em> &gt; <em>Jeton d'accès</em>. Copiez-le, puis fermez la fenêtre <strong>sans vous déconnecter</strong> (la déconnexion annule le token).</li><li>Dans n8n, créez un credential <em>Header Auth</em> : nom <code>Authorization</code>, valeur <code>Bearer VOTRE_TOKEN</code>.</li></ol>
+<h2>Étape 2 : le nœud Code</h2><p>Après l'étape qui contient le prospect, ajoutez un nœud <strong>Code</strong> en mode <em>Run Once for Each Item</em>, réglez <code>ROOM_ID</code> et mettez <code>LANG = 'fr'</code> :</p>
+<pre><code>// n8n Code node (Run Once for Each Item): build a Matrix (Element) room message for a new lead.
+const HOT_SCORE = 70;       // score &gt;= this -&gt; &quot;HOT&quot; title
+const ROOM_ID = &#x27;!yourRoomId:matrix.org&#x27;; // Element: Room settings &gt; Advanced &gt; Internal room ID
+const PRIVATE_MODE = false; // true = only first name + source leave n8n
+const LANG = &#x27;en&#x27;;          // &#x27;en&#x27; or &#x27;fr&#x27;
+const L = LANG === &#x27;fr&#x27;
+  ? { t: &#x27;Nouveau prospect&#x27;, hot: &#x27;Prospect CHAUD&#x27;, none: &#x27;(pas de message)&#x27;, src: &#x27;Source&#x27;, tel: &#x27;Tél&#x27;, mail: &#x27;E-mail&#x27;, sc: &#x27;Score&#x27; }
+  : { t: &#x27;New lead&#x27;, hot: &#x27;HOT lead&#x27;, none: &#x27;(no message)&#x27;, src: &#x27;Source&#x27;, tel: &#x27;Phone&#x27;, mail: &#x27;Email&#x27;, sc: &#x27;Score&#x27; };
+const d = ($json.body &amp;&amp; typeof $json.body === &#x27;object&#x27;) ? $json.body : $json;
+const pick = (...k) =&gt; { for (const x of k) { const v = d[x]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; };
+const clean = s =&gt; s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, &#x27; &#x27;).replace(/[ \t]+/g, &#x27; &#x27;).replace(/\n{2,}/g, &#x27;\n&#x27;).trim();
+const cut = (s, n) =&gt; s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s;
+const esc = s =&gt; s.replace(/&amp;/g, &#x27;&amp;amp;&#x27;).replace(/&lt;/g, &#x27;&amp;lt;&#x27;).replace(/&gt;/g, &#x27;&amp;gt;&#x27;).replace(/&quot;/g, &#x27;&amp;quot;&#x27;).replace(/&#x27;/g, &#x27;&amp;#39;&#x27;);
+const noPing = s =&gt; s.replace(/@(room|everyone|here)\b/gi, &#x27;@​$1&#x27;);
+let name = clean(pick(&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;fullName&#x27;, &#x27;nom_complet&#x27;, &#x27;nom&#x27;) || [pick(&#x27;first_name&#x27;, &#x27;firstName&#x27;, &#x27;prenom&#x27;, &#x27;prénom&#x27;), pick(&#x27;last_name&#x27;, &#x27;lastName&#x27;)].join(&#x27; &#x27;)).replace(/\n/g, &#x27; &#x27;);
+if (/@/.test(name)) name = &#x27;&#x27;;
+let email = pick(&#x27;email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;).toLowerCase();
+if (!/^[^\s@&lt;&gt;&quot;]+@[^\s@&lt;&gt;&quot;]+\.[a-z]{2,}$/i.test(email)) email = &#x27;&#x27;;
+const raw = pick(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;téléphone&#x27;, &#x27;mobile&#x27;, &#x27;portable&#x27;).replace(/[^\d+]/g, &#x27;&#x27;).replace(/(?!^)\+/g, &#x27;&#x27;);
+const n = raw.replace(/\D/g, &#x27;&#x27;).length;
+const phone = n &gt;= 8 &amp;&amp; n &lt;= 15 ? raw : &#x27;&#x27;;
+const message = cut(clean(pick(&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;, &#x27;demande&#x27;)), 500);
+const source = cut(clean(pick(&#x27;source&#x27;, &#x27;utm_source&#x27;, &#x27;form&#x27;)).replace(/\n/g, &#x27; &#x27;), 60);
+const scoreRaw = pick(&#x27;score&#x27;, &#x27;leadScore&#x27;);
+const score = Number(scoreRaw);
+const hasScore = scoreRaw !== &#x27;&#x27; &amp;&amp; Number.isFinite(score);
+const hot = hasScore &amp;&amp; score &gt;= HOT_SCORE;
+const who = noPing(cut(PRIVATE_MODE ? (name.split(&#x27; &#x27;)[0] || &#x27;?&#x27;) : (name || email || phone || &#x27;?&#x27;), 80));
+const title = (hot ? &#x27;🔥 &#x27; + L.hot : L.t) + &#x27;: &#x27; + who;
+const rows = []; // [label, plain, html]
+if (!PRIVATE_MODE) {
+  if (phone) rows.push([L.tel, phone, &#x27;&lt;a href=&quot;tel:&#x27; + phone + &#x27;&quot;&gt;&#x27; + phone + &#x27;&lt;/a&gt;&#x27;]);
+  if (email) rows.push([L.mail, email, &#x27;&lt;a href=&quot;mailto:&#x27; + esc(email) + &#x27;&quot;&gt;&#x27; + esc(email) + &#x27;&lt;/a&gt;&#x27;]);
+}
+if (source) rows.push([L.src, noPing(source), esc(noPing(source))]);
+if (hasScore) rows.push([L.sc, String(score), String(score)]);
+const msg = PRIVATE_MODE ? &#x27;&#x27; : noPing(message || L.none);
+const body = [title, ...rows.map(r =&gt; r[0] + &#x27;: &#x27; + r[1]), ...(msg ? [msg] : [])].join(&#x27;\n&#x27;);
+const formatted_body = &#x27;&lt;strong&gt;&#x27; + esc(title) + &#x27;&lt;/strong&gt;&lt;br&gt;&#x27; + rows.map(r =&gt; esc(r[0]) + &#x27;: &#x27; + r[2]).join(&#x27;&lt;br&gt;&#x27;)
+  + (msg ? (rows.length ? &#x27;&lt;br&gt;&#x27; : &#x27;&#x27;) + &#x27;&lt;blockquote&gt;&#x27; + esc(msg).replace(/\n/g, &#x27;&lt;br&gt;&#x27;) + &#x27;&lt;/blockquote&gt;&#x27; : &#x27;&#x27;);
+// Stable transaction ID: if n8n retries the same lead, Matrix keeps one message instead of two.
+const key = [name, email, phone, message, source, pick(&#x27;submissionId&#x27;, &#x27;submission_id&#x27;, &#x27;id&#x27;, &#x27;timestamp&#x27;, &#x27;submitted_at&#x27;, &#x27;date&#x27;)].join(&#x27;|&#x27;);
+let h = 0x811c9dc5;
+for (const ch of key) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; }
+const txnId = &#x27;lead-&#x27; + h.toString(16).padStart(8, &#x27;0&#x27;) + &#x27;-&#x27; + key.length;
+const matrix = { msgtype: &#x27;m.text&#x27;, body, format: &#x27;org.matrix.custom.html&#x27;, formatted_body, &#x27;m.mentions&#x27;: {} };
+const path = &#x27;/_matrix/client/v3/rooms/&#x27; + encodeURIComponent(ROOM_ID) + &#x27;/send/m.room.message/&#x27; + txnId;
+return { json: { ...$json, matrix, matrixPath: path, txnId, hot, notify: !!(name || email || phone) } };</code></pre>
+<p>Ce qu'il fait :</p><ul><li>Lit les noms de champs courants en français et en anglais, dans le <code>body</code> du webhook ou dans l'item.</li><li>Garde seulement un e-mail valide, un numéro de 8 à 15 chiffres, un message coupé à 500 caractères, et retire les caractères de contrôle.</li><li>Construit un <code>body</code> en texte brut (pour les notifications et les vieux clients) et un <code>formatted_body</code> HTML avec liens d'appel et mailto. Chaque valeur du prospect est échappée : un formulaire ne peut pas injecter de liens ou d'images dans votre salon.</li><li>Casse <code>@room</code>, <code>@everyone</code> et <code>@here</code> écrits dans un formulaire avec un espace invisible, et envoie un <code>m.mentions</code> vide : un prospect ne peut jamais notifier tout le salon.</li><li>Un <strong>ID de transaction stable</strong> calculé à partir du prospect (et de son ID de soumission si le formulaire en envoie un). Matrix traite un envoi répété avec le même ID comme le même message : une nouvelle tentative ne publie pas le prospect deux fois.</li><li><code>PRIVATE_MODE</code> n'envoie que le prénom et la source, si vous ne voulez aucune coordonnée sur le serveur de discussion.</li><li><code>notify</code> vaut false sans nom, e-mail ni téléphone : un nœud IF peut ignorer les envois vides.</li></ul>
+<p>Testé sous Node sur 29 vérifications : prospects chauds et normaux, nouvelles tentatives, e-mail invalide, numéro trop court, injection HTML et de mentions, mode privé, libellés français, message long, entrée vide.</p>
+<h2>Étape 3 : envoyer</h2><ol><li><strong>IF</strong> <code>{{ $json.notify }}</code> est vrai.</li><li><strong>HTTP Request</strong> : méthode <strong>PUT</strong>, URL <code>https://matrix-client.matrix.org{{ $json.matrixPath }}</code> (remplacez l'hôte par l'URL client de votre serveur si vous en utilisez un autre), Authentication <em>Generic Credential Type</em> &gt; <em>Header Auth</em> avec le credential ci-dessus, Send Body JSON, <em>Using JSON</em> : <code>{{ JSON.stringify($json.matrix) }}</code>.</li><li>Activez <em>Retry On Fail</em> : grâce à l'ID de transaction, une nouvelle tentative est sans risque. Branchez la sortie d'erreur pour qu'une panne du chat ne bloque jamais votre <a href="alerte-erreur-workflow-n8n-prospects.html">réponse automatique</a>.</li></ol>
+<p>Une réponse 200 contient un <code>event_id</code>. Un 403 signifie en général que le bot n'est pas dans le salon ; un 401, que le token est faux ou a été déconnecté ; un 429, qu'il faut ralentir (la réponse indique combien attendre).</p>
+<h2>Bon à savoir</h2><ul><li>n8n a aussi un nœud Matrix intégré. Le HTTP Request est utilisé ici parce qu'il permet de contrôler l'ID de transaction et le format HTML.</li><li>Si le salon est chiffré de bout en bout, un bot HTTP simple ne peut pas envoyer de messages chiffrés. Utilisez un salon non chiffré accessible sur invitation seulement, ou désactivez le chiffrement à la création du salon des prospects.</li><li>Les détails du prospect restent sur le serveur Matrix. Sur un serveur public, pensez à <code>PRIVATE_MODE</code> et ouvrez la fiche complète dans votre <a href="google-sheets-crm-prospects-n8n.html">feuille de prospects</a>.</li><li>Pas testé sur un serveur réel : la requête suit l'API client-serveur Matrix (envoi de <code>m.room.message</code>). Envoyez d'abord un prospect de test.</li><li>Autres chats d'équipe : <a href="alerte-mattermost-nouveau-prospect-n8n.html">Mattermost</a>, <a href="alerte-telegram-prospect-chaud-n8n.html">Telegram</a>, ou une notification téléphone avec <a href="notification-gotify-nouveau-prospect-n8n.html">Gotify</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="attribution-prospects-tour-a-tour-commerciaux-n8n.html">Attribuer les prospects tour à tour aux commerciaux avec n8n (poids, congés, même interlocuteur)</a></li><li><a href="estimation-prix-instantanee-demande-devis-n8n.html">Envoyer une estimation de prix instantanée aux demandes de devis avec n8n</a></li><li><a href="photos-prospect-dossier-google-drive-n8n.html">Ranger les photos d&#x27;une demande de devis dans un dossier Google Drive par prospect avec n8n</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

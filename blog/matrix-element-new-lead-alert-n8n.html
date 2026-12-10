@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New lead alert in a Matrix / Element room with n8n</title><meta name="description" content="Post every new lead to your team room in Element (Matrix) from n8n: safe HTML, no @room pings, retry-safe transaction ID, private mode. Tested Code node, free."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/matrix-element-new-lead-alert-n8n.html">
+<meta property="og:title" content="New lead alert in a Matrix / Element room with n8n"><meta property="og:description" content="Post every new lead to your team room in Element (Matrix) from n8n: safe HTML, no @room pings, retry-safe transaction ID, private mode. Tested Code node, free."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"New lead alert in a Matrix / Element room with n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>New lead alert in a Matrix / Element room with n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>If your team already chats in <strong>Element</strong> (or any Matrix app), the simplest lead alert is a message in a shared room: everyone sees it, someone replies in the thread "I take it", and there is no extra tool to pay for. Matrix is an open standard; an account on matrix.org is free, and you can also use your own server. This guide sends one clean message per lead from n8n with one Code node and one HTTP Request.</p>
+<h2>What you need</h2><ul><li>A Matrix room for leads, for example "Leads", where your team is a member.</li><li>A <strong>separate bot account</strong> (for example <code>@leads-bot:matrix.org</code>). Do not use your personal account: its token can read all your chats.</li><li>A lead flow in n8n (<a href="html-form-to-n8n-webhook.html">HTML form</a>, <a href="tally-form-webhook-to-n8n-lead.html">Tally</a>...).</li></ul>
+<h2>Step 1: bot account, room and token</h2><ol><li>Create the bot account and log in to Element with it in a private browser window.</li><li>From your own account, invite the bot to the room; accept the invite as the bot.</li><li>Room ID: in Element, <em>Room settings</em> &gt; <em>Advanced</em> &gt; <em>Internal room ID</em> (it starts with <code>!</code>).</li><li>Access token: as the bot, <em>Settings</em> &gt; <em>Help &amp; About</em> &gt; <em>Advanced</em> &gt; <em>Access Token</em>. Copy it, then close the window <strong>without logging out</strong> (logging out kills the token).</li><li>In n8n, create a <em>Header Auth</em> credential: name <code>Authorization</code>, value <code>Bearer YOUR_TOKEN</code>.</li></ol>
+<h2>Step 2: the Code node</h2><p>After the step that has the lead, add a <strong>Code</strong> node in <em>Run Once for Each Item</em> mode and set <code>ROOM_ID</code>:</p>
+<pre><code>// n8n Code node (Run Once for Each Item): build a Matrix (Element) room message for a new lead.
+const HOT_SCORE = 70;       // score &gt;= this -&gt; &quot;HOT&quot; title
+const ROOM_ID = &#x27;!yourRoomId:matrix.org&#x27;; // Element: Room settings &gt; Advanced &gt; Internal room ID
+const PRIVATE_MODE = false; // true = only first name + source leave n8n
+const LANG = &#x27;en&#x27;;          // &#x27;en&#x27; or &#x27;fr&#x27;
+const L = LANG === &#x27;fr&#x27;
+  ? { t: &#x27;Nouveau prospect&#x27;, hot: &#x27;Prospect CHAUD&#x27;, none: &#x27;(pas de message)&#x27;, src: &#x27;Source&#x27;, tel: &#x27;Tél&#x27;, mail: &#x27;E-mail&#x27;, sc: &#x27;Score&#x27; }
+  : { t: &#x27;New lead&#x27;, hot: &#x27;HOT lead&#x27;, none: &#x27;(no message)&#x27;, src: &#x27;Source&#x27;, tel: &#x27;Phone&#x27;, mail: &#x27;Email&#x27;, sc: &#x27;Score&#x27; };
+const d = ($json.body &amp;&amp; typeof $json.body === &#x27;object&#x27;) ? $json.body : $json;
+const pick = (...k) =&gt; { for (const x of k) { const v = d[x]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; };
+const clean = s =&gt; s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, &#x27; &#x27;).replace(/[ \t]+/g, &#x27; &#x27;).replace(/\n{2,}/g, &#x27;\n&#x27;).trim();
+const cut = (s, n) =&gt; s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s;
+const esc = s =&gt; s.replace(/&amp;/g, &#x27;&amp;amp;&#x27;).replace(/&lt;/g, &#x27;&amp;lt;&#x27;).replace(/&gt;/g, &#x27;&amp;gt;&#x27;).replace(/&quot;/g, &#x27;&amp;quot;&#x27;).replace(/&#x27;/g, &#x27;&amp;#39;&#x27;);
+const noPing = s =&gt; s.replace(/@(room|everyone|here)\b/gi, &#x27;@​$1&#x27;);
+let name = clean(pick(&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;fullName&#x27;, &#x27;nom_complet&#x27;, &#x27;nom&#x27;) || [pick(&#x27;first_name&#x27;, &#x27;firstName&#x27;, &#x27;prenom&#x27;, &#x27;prénom&#x27;), pick(&#x27;last_name&#x27;, &#x27;lastName&#x27;)].join(&#x27; &#x27;)).replace(/\n/g, &#x27; &#x27;);
+if (/@/.test(name)) name = &#x27;&#x27;;
+let email = pick(&#x27;email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;).toLowerCase();
+if (!/^[^\s@&lt;&gt;&quot;]+@[^\s@&lt;&gt;&quot;]+\.[a-z]{2,}$/i.test(email)) email = &#x27;&#x27;;
+const raw = pick(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;téléphone&#x27;, &#x27;mobile&#x27;, &#x27;portable&#x27;).replace(/[^\d+]/g, &#x27;&#x27;).replace(/(?!^)\+/g, &#x27;&#x27;);
+const n = raw.replace(/\D/g, &#x27;&#x27;).length;
+const phone = n &gt;= 8 &amp;&amp; n &lt;= 15 ? raw : &#x27;&#x27;;
+const message = cut(clean(pick(&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;, &#x27;demande&#x27;)), 500);
+const source = cut(clean(pick(&#x27;source&#x27;, &#x27;utm_source&#x27;, &#x27;form&#x27;)).replace(/\n/g, &#x27; &#x27;), 60);
+const scoreRaw = pick(&#x27;score&#x27;, &#x27;leadScore&#x27;);
+const score = Number(scoreRaw);
+const hasScore = scoreRaw !== &#x27;&#x27; &amp;&amp; Number.isFinite(score);
+const hot = hasScore &amp;&amp; score &gt;= HOT_SCORE;
+const who = noPing(cut(PRIVATE_MODE ? (name.split(&#x27; &#x27;)[0] || &#x27;?&#x27;) : (name || email || phone || &#x27;?&#x27;), 80));
+const title = (hot ? &#x27;🔥 &#x27; + L.hot : L.t) + &#x27;: &#x27; + who;
+const rows = []; // [label, plain, html]
+if (!PRIVATE_MODE) {
+  if (phone) rows.push([L.tel, phone, &#x27;&lt;a href=&quot;tel:&#x27; + phone + &#x27;&quot;&gt;&#x27; + phone + &#x27;&lt;/a&gt;&#x27;]);
+  if (email) rows.push([L.mail, email, &#x27;&lt;a href=&quot;mailto:&#x27; + esc(email) + &#x27;&quot;&gt;&#x27; + esc(email) + &#x27;&lt;/a&gt;&#x27;]);
+}
+if (source) rows.push([L.src, noPing(source), esc(noPing(source))]);
+if (hasScore) rows.push([L.sc, String(score), String(score)]);
+const msg = PRIVATE_MODE ? &#x27;&#x27; : noPing(message || L.none);
+const body = [title, ...rows.map(r =&gt; r[0] + &#x27;: &#x27; + r[1]), ...(msg ? [msg] : [])].join(&#x27;\n&#x27;);
+const formatted_body = &#x27;&lt;strong&gt;&#x27; + esc(title) + &#x27;&lt;/strong&gt;&lt;br&gt;&#x27; + rows.map(r =&gt; esc(r[0]) + &#x27;: &#x27; + r[2]).join(&#x27;&lt;br&gt;&#x27;)
+  + (msg ? (rows.length ? &#x27;&lt;br&gt;&#x27; : &#x27;&#x27;) + &#x27;&lt;blockquote&gt;&#x27; + esc(msg).replace(/\n/g, &#x27;&lt;br&gt;&#x27;) + &#x27;&lt;/blockquote&gt;&#x27; : &#x27;&#x27;);
+// Stable transaction ID: if n8n retries the same lead, Matrix keeps one message instead of two.
+const key = [name, email, phone, message, source, pick(&#x27;submissionId&#x27;, &#x27;submission_id&#x27;, &#x27;id&#x27;, &#x27;timestamp&#x27;, &#x27;submitted_at&#x27;, &#x27;date&#x27;)].join(&#x27;|&#x27;);
+let h = 0x811c9dc5;
+for (const ch of key) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; }
+const txnId = &#x27;lead-&#x27; + h.toString(16).padStart(8, &#x27;0&#x27;) + &#x27;-&#x27; + key.length;
+const matrix = { msgtype: &#x27;m.text&#x27;, body, format: &#x27;org.matrix.custom.html&#x27;, formatted_body, &#x27;m.mentions&#x27;: {} };
+const path = &#x27;/_matrix/client/v3/rooms/&#x27; + encodeURIComponent(ROOM_ID) + &#x27;/send/m.room.message/&#x27; + txnId;
+return { json: { ...$json, matrix, matrixPath: path, txnId, hot, notify: !!(name || email || phone) } };</code></pre>
+<p>What it does:</p><ul><li>Reads common field names in English and French, from the webhook <code>body</code> or the item itself.</li><li>Keeps a valid email only, a phone with 8 to 15 digits, a message cut at 500 characters, and removes control characters.</li><li>Builds a plain-text <code>body</code> (for notifications and old clients) and an HTML <code>formatted_body</code> with tap-to-call and mailto links. Every lead value is HTML-escaped, so a form cannot inject links or images into your room.</li><li>Breaks <code>@room</code>, <code>@everyone</code> and <code>@here</code> written in a form with an invisible space, and sends an empty <code>m.mentions</code>, so a lead can never ping the whole room.</li><li>A <strong>stable transaction ID</strong> built from the lead (and its submission ID when the form sends one). Matrix treats a repeated send with the same ID as the same message, so a retry does not post the lead twice.</li><li><code>PRIVATE_MODE</code> sends only the first name and source, if you do not want contact details on the chat server.</li><li><code>notify</code> is false when there is no name, email or phone, so an IF node can skip empty submissions.</li></ul>
+<p>Tested in Node on 29 checks: hot and normal leads, retries, bad email, short phone, HTML and mention injection, private mode, French labels, long message, empty input.</p>
+<h2>Step 3: send it</h2><ol><li><strong>IF</strong> <code>{{ $json.notify }}</code> is true.</li><li><strong>HTTP Request</strong>: method <strong>PUT</strong>, URL <code>https://matrix-client.matrix.org{{ $json.matrixPath }}</code> (replace the host with your homeserver's client URL if you use another server), Authentication <em>Generic Credential Type</em> &gt; <em>Header Auth</em> with the credential above, Send Body JSON, <em>Using JSON</em>: <code>{{ JSON.stringify($json.matrix) }}</code>.</li><li>Turn on <em>Retry On Fail</em>: thanks to the transaction ID, a retry is safe. Connect the error output so a chat outage never stops your <a href="n8n-error-workflow-alert-when-lead-workflow-fails.html">auto-reply</a>.</li></ol>
+<p>A 200 response contains an <code>event_id</code>. A 403 usually means the bot is not in the room; a 401 means the token is wrong or was logged out; a 429 means slow down (the response says how long to wait).</p>
+<h2>Good to know</h2><ul><li>n8n also has a built-in Matrix node. The HTTP Request is used here because it lets you control the transaction ID and the HTML format.</li><li>If the room is end-to-end encrypted, a plain HTTP bot cannot send encrypted messages. Use an unencrypted room that only your team can join (invite only), or turn off encryption when you create the lead room.</li><li>Lead details stay on the Matrix server. On a public server, consider <code>PRIVATE_MODE</code> and open the full lead in your <a href="google-sheets-lead-crm-n8n-dedupe.html">lead sheet</a>.</li><li>Not tested against a live homeserver: the request follows the Matrix client-server API (send <code>m.room.message</code>). Send one test lead first.</li><li>Other team chats: <a href="mattermost-new-lead-alert-n8n.html">Mattermost</a>, <a href="n8n-telegram-hot-lead-alert.html">Telegram</a>, or a phone push with <a href="gotify-push-notification-new-lead-n8n.html">Gotify</a>.</li></ul><h2>Related guides</h2><ul><li><a href="round-robin-lead-assignment-sales-reps-n8n.html">Round-robin lead assignment to sales reps in n8n (weights, holidays, same lead same rep)</a></li><li><a href="instant-price-estimate-quote-request-n8n.html">Send an instant price estimate to quote requests in n8n (range, minimum, extras)</a></li><li><a href="save-lead-photos-google-drive-folder-n8n.html">Save photos sent with a quote form into one Google Drive folder per lead with n8n</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
