@@ -1,0 +1,100 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Codes de parrainage pour vos clients : savoir qui vous a recommandé chaque prospect avec n8n et Google Sheets</title><meta name="description" content="Donnez à chaque client un code et un lien de parrainage stables, puis lisez le code (champ du formulaire, URL de la page ou message) sur chaque nouveau prospect et notez qui l&#x27;a recommandé. Deux nœuds Code n8n testés, gratuit."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/codes-parrainage-clients-suivre-recommandations-n8n.html">
+<meta property="og:title" content="Codes de parrainage pour vos clients : savoir qui vous a recommandé chaque prospect avec n8n et Google Sheets"><meta property="og:description" content="Donnez à chaque client un code et un lien de parrainage stables, puis lisez le code (champ du formulaire, URL de la page ou message) sur chaque nouveau prospect et notez qui l&#x27;a recommandé. Deux nœuds Code n8n testés, gratuit."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Codes de parrainage pour vos clients : savoir qui vous a recommand\u00e9 chaque prospect avec n8n et Google Sheets","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Codes de parrainage pour vos clients : savoir qui vous a recommandé chaque prospect avec n8n et Google Sheets</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Pour un plombier, une entreprise de nettoyage, un installateur solaire ou un agent immobilier, les meilleurs prospects viennent des clients contents qui en parlent à un proche. Mais « un ami m'a parlé de vous » se perd facilement : personne ne le note, vous ne savez jamais qui vous envoie du travail et vous ne le remerciez pas. Ce guide donne à chaque client un code et un lien de parrainage, puis lit le code sur chaque nouveau prospect dans n8n et vous dit qui l'a recommandé. Deux nœuds Code testés, une feuille Google Sheets, aucun outil payant.</p>
+<h2>La feuille</h2><p>Ajoutez un onglet <em>Referrers</em> avec les colonnes <code>code</code>, <code>name</code>, <code>email</code>, <code>active</code>, <code>link</code>. Dans l'onglet des prospects, ajoutez <code>refCode</code>, <code>refStatus</code>, <code>referrerName</code>.</p>
+<h2>1. Donner un code à chaque client</h2><p>Quand un prospect devient client (par exemple un workflow sur la <a href="google-sheets-crm-prospects-n8n.html">feuille des prospects</a> où <code>status</code> = <code>client</code>), ajoutez un nœud <strong>Code</strong>, mode <em>Run Once for All Items</em>, puis un Google Sheets <em>Append or Update</em> sur l'onglet <em>Referrers</em> avec <code>email</code> comme colonne de correspondance :</p>
+<pre><code>// Give each new client a referral code. n8n Code node, mode: Run Once for All Items.
+// Same email always gets the same code, so re-running never creates a second code.
+const BASE_URL = &#x27;https://example.com/contact&#x27;; // your form page
+
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; }
+  return h &gt;&gt;&gt; 0;
+}
+
+return $input.all().map((item) =&gt; {
+  const j = item.json;
+  const email = String(j.email || &#x27;&#x27;).trim().toLowerCase();
+  const name = String(j.name || &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { json: { ...j, code: &#x27;&#x27;, codeError: &#x27;missing or invalid email&#x27; } };
+  const letters = (name.toUpperCase().replace(/[^A-Z]/g, &#x27;&#x27;) + &#x27;XXXX&#x27;).slice(0, 4);
+  const num = String(fnv1a(email) % 1000000).padStart(6, &#x27;0&#x27;);
+  const code = letters + num;
+  return { json: { ...j, code, active: &#x27;yes&#x27;, link: BASE_URL + &#x27;?ref=&#x27; + code } };
+});</code></pre>
+<p>Le code est formé de 4 lettres du nom et de 6 chiffres tirés d'une empreinte de l'e-mail, par exemple <code>MARI482913</code>. Le même e-mail donne toujours le même code : relancer le nœud ne crée jamais de second code. Les accents sont retirés et les noms courts complétés par des <code>X</code>. Mettez <code>{{ $json.link }}</code> dans votre e-mail de remerciement après l'intervention : « Si un proche a besoin du même travail, envoyez-lui ce lien. »</p>
+<h2>2. Reconnaître le code sur les nouveaux prospects</h2><p>Dans le workflow des prospects, juste après le déclencheur, ajoutez un nœud Google Sheets nommé exactement <strong>Referrers</strong> qui lit tout l'onglet (réglez-le sur <em>Execute Once</em> dans ses paramètres), puis ce nœud Code, mode <em>Run Once for All Items</em>. Son entrée est la liste des parrains, il lit donc les prospects dans le déclencheur par son nom : si votre déclencheur ne s'appelle pas <em>Webhook</em>, modifiez <code>LEAD_NODE</code> :</p>
+<pre><code>// Match referral codes on new leads. n8n Code node, mode: Run Once for All Items.
+// Flow: trigger (named &quot;Webhook&quot;) -&gt; Google Sheets &quot;Referrers&quot; (Execute Once; columns code, name, email, active) -&gt; this node.
+// Leads are read from the trigger node by name, because the input of this node is the Referrers rows.
+const LEAD_NODE = &#x27;Webhook&#x27;;
+const REFERRERS_NODE = &#x27;Referrers&#x27;;
+const CODE_FIELDS = [&#x27;ref&#x27;, &#x27;referral&#x27;, &#x27;referralCode&#x27;, &#x27;code_parrain&#x27;, &#x27;parrain&#x27;];
+const MESSAGE_SCAN = true; // also look for &quot;code ABC123&quot; / &quot;ref: ABC123&quot; in the message
+
+const clean = (v) =&gt; String(v == null ? &#x27;&#x27; : v).trim();
+const normCode = (v) =&gt; clean(v).toUpperCase().replace(/[^A-Z0-9]/g, &#x27;&#x27;);
+const normEmail = (v) =&gt; clean(v).toLowerCase();
+
+let rows = [];
+try { rows = $(REFERRERS_NODE).all().map((i) =&gt; i.json); } catch (e) { rows = null; }
+
+const byCode = new Map();
+for (const r of rows || []) {
+  const code = normCode(r.code);
+  const active = !/^(no|non|false|0|inactive|inactif)$/i.test(clean(r.active));
+  if (code.length &gt;= 4 &amp;&amp; active &amp;&amp; !byCode.has(code)) byCode.set(code, r);
+}
+
+function codeFromUrl(u) {
+  const m = clean(u).match(/[?&amp;](?:ref|referral|parrain)=([^&amp;#]+)/i);
+  if (!m) return &#x27;&#x27;;
+  try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+}
+
+function codeFromMessage(msg) {
+  const m = clean(msg).match(/\b(?:code(?:\s+(?:parrain|promo|de parrainage))?|ref(?:erral)?|parrain(?:age)?)\s*[:#-]?\s*((?=[A-Za-z-]*\d)[A-Za-z0-9-]{4,20})\b/i); // must contain a digit, so &quot;code postal&quot; is ignored
+  return m ? m[1] : &#x27;&#x27;;
+}
+
+return $(LEAD_NODE).all().map((item) =&gt; {
+  const src = item.json.body &amp;&amp; typeof item.json.body === &#x27;object&#x27; ? item.json.body : item.json;
+  let raw = &#x27;&#x27;;
+  let found = &#x27;&#x27;;
+  for (const f of CODE_FIELDS) { if (clean(src[f])) { raw = clean(src[f]); found = &#x27;field:&#x27; + f; break; } }
+  if (!raw) { raw = codeFromUrl(src.pageUrl || src.page_url || src.url || src.landingPage); if (raw) found = &#x27;url&#x27;; }
+  if (!raw &amp;&amp; MESSAGE_SCAN) { raw = codeFromMessage(src.message); if (raw) found = &#x27;message&#x27;; }
+
+  const out = { ...item.json, refCode: &#x27;&#x27;, refStatus: &#x27;none&#x27;, refFoundIn: found, referrerName: &#x27;&#x27;, referrerEmail: &#x27;&#x27; };
+  if (rows === null) { out.refStatus = &#x27;error&#x27;; out.refNote = &#x27;Node &quot;&#x27; + REFERRERS_NODE + &#x27;&quot; not found&#x27;; return { json: out }; }
+  if (!raw) return { json: out };
+
+  const code = normCode(raw);
+  out.refCode = code;
+  const r = byCode.get(code);
+  if (!r) { out.refStatus = &#x27;unknown&#x27;; return { json: out }; }
+  out.referrerName = clean(r.name);
+  out.referrerEmail = normEmail(r.email);
+  out.refStatus = out.referrerEmail &amp;&amp; out.referrerEmail === normEmail(src.email) ? &#x27;self&#x27; : &#x27;matched&#x27;;
+  return { json: out };
+});</code></pre>
+<p>Où il cherche le code, dans l'ordre : un champ du formulaire (<code>ref</code>, <code>referral</code>, <code>parrain</code>...), le paramètre <code>?ref=</code> de l'URL de la page si votre formulaire l'envoie, puis le message (« code parrain : ABC123 », « ref: ABC123 ») ; un code trouvé dans le message doit contenir un chiffre, donc « code postal » est ignoré. Les codes sont comparés sans tenir compte des majuscules, espaces ou tirets. Le résultat :</p>
+<ul><li><code>matched</code> : un code connu et actif ; <code>referrerName</code> et <code>referrerEmail</code> sont remplis.</li><li><code>self</code> : le prospect a utilisé son propre code. Traitez-le comme un prospect normal.</li><li><code>unknown</code> : un code absent de l'onglet ou marqué inactif (<code>no</code>, <code>non</code>, <code>false</code>, <code>0</code>). Vérifiez à la main, c'est peut-être une faute de frappe.</li><li><code>none</code> : pas de code. <code>error</code> : le nœud Referrers manque ou a été renommé.</li></ul>
+<p>Testé dans Node sur 13 cas : un code dans un champ avec espaces et tiret, dans une URL après des paramètres UTM, dans un message en français, un code inconnu, un inactif, un trop court, un auto-parrainage, « code postal 75011 », aucun code, un nœud Referrers absent, et un code créé par le premier nœud reconnu par le second. Pas encore exécuté sur une instance n8n réelle.</p>
+<h2>Remercier le parrain, avec précaution</h2><ul><li>Dire à un client « votre ami Paul nous a contactés » partage les données personnelles de Paul. Attendez que le nouveau prospect devienne client, ou remerciez sans le nommer : « Une personne que vous avez recommandée nous a contactés, merci. »</li><li>Envoyez au plus un remerciement par prospect recommandé, depuis votre adresse habituelle.</li><li>Si vous offrez une récompense (remise, carte cadeau), écrivez la règle, ne la donnez que pour de vrais clients, et dites au nouveau client que son proche peut être récompensé. Ne récompensez jamais un avis, et vérifiez les règles locales sur les incitations.</li></ul>
+<h2>L'utiliser dans vos chiffres</h2><p>Ajoutez <code>refStatus</code> au <a href="rapport-hebdomadaire-prospects-email-n8n.html">rapport hebdomadaire des prospects</a> pour voir combien viennent du parrainage, et donnez des points en plus aux parrainages reconnus dans le <a href="score-prospect-0-100-explique-n8n.html">score des prospects</a> : un prospect envoyé par un client convertit en général mieux qu'un clic sur une publicité.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>

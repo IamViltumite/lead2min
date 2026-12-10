@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Referral codes for your clients: track who referred each new lead with n8n and Google Sheets</title><meta name="description" content="Give each client a stable referral code and link, then read the code from a form field, the page URL or the message on every new lead and record who referred it. Two tested n8n Code nodes, free."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/referral-codes-track-who-referred-lead-n8n.html">
+<meta property="og:title" content="Referral codes for your clients: track who referred each new lead with n8n and Google Sheets"><meta property="og:description" content="Give each client a stable referral code and link, then read the code from a form field, the page URL or the message on every new lead and record who referred it. Two tested n8n Code nodes, free."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Referral codes for your clients: track who referred each new lead with n8n and Google Sheets","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Referral codes for your clients: track who referred each new lead with n8n and Google Sheets</h1><p class="meta">2026-12-01 · Lead2Min</p><p>For a plumber, a cleaning company, a solar installer or an estate agent, the best leads come from happy clients who tell a friend. But "a friend told me about you" is easy to lose: nobody writes it down, so you never know who sends you work and you never thank them. This guide gives each client a short referral code and link, then reads the code on every new lead in n8n and tells you who referred them. Two tested Code nodes, a Google Sheet, no paid tool.</p>
+<h2>The sheet</h2><p>Add a <em>Referrers</em> tab with the columns <code>code</code>, <code>name</code>, <code>email</code>, <code>active</code>, <code>link</code>. In your leads tab, add <code>refCode</code>, <code>refStatus</code>, <code>referrerName</code>.</p>
+<h2>1. Give each client a code</h2><p>When a lead becomes a client (for example a workflow on the <a href="google-sheets-lead-crm-n8n-dedupe.html">lead sheet</a> where <code>status</code> = <code>client</code>), add a <strong>Code</strong> node, mode <em>Run Once for All Items</em>, then a Google Sheets <em>Append or Update</em> on the <em>Referrers</em> tab matched on <code>email</code>:</p>
+<pre><code>// Give each new client a referral code. n8n Code node, mode: Run Once for All Items.
+// Same email always gets the same code, so re-running never creates a second code.
+const BASE_URL = &#x27;https://example.com/contact&#x27;; // your form page
+
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; }
+  return h &gt;&gt;&gt; 0;
+}
+
+return $input.all().map((item) =&gt; {
+  const j = item.json;
+  const email = String(j.email || &#x27;&#x27;).trim().toLowerCase();
+  const name = String(j.name || &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { json: { ...j, code: &#x27;&#x27;, codeError: &#x27;missing or invalid email&#x27; } };
+  const letters = (name.toUpperCase().replace(/[^A-Z]/g, &#x27;&#x27;) + &#x27;XXXX&#x27;).slice(0, 4);
+  const num = String(fnv1a(email) % 1000000).padStart(6, &#x27;0&#x27;);
+  const code = letters + num;
+  return { json: { ...j, code, active: &#x27;yes&#x27;, link: BASE_URL + &#x27;?ref=&#x27; + code } };
+});</code></pre>
+<p>The code is 4 letters of the name plus 6 digits from a hash of the email, for example <code>MARI482913</code>. The same email always gives the same code, so running it twice never creates a second one. Accents are removed and short names are padded with <code>X</code>. Put <code>{{ $json.link }}</code> in your thank-you email after the job: "If a friend needs the same work, send them this link."</p>
+<h2>2. Match the code on new leads</h2><p>In your lead workflow, right after the trigger, add a Google Sheets node named exactly <strong>Referrers</strong> that reads the whole tab (set it to <em>Execute Once</em> in its settings), then this Code node, mode <em>Run Once for All Items</em>. Its input is the Referrers rows, so it reads the leads from the trigger by name: if your trigger is not called <em>Webhook</em>, change <code>LEAD_NODE</code>:</p>
+<pre><code>// Match referral codes on new leads. n8n Code node, mode: Run Once for All Items.
+// Flow: trigger (named &quot;Webhook&quot;) -&gt; Google Sheets &quot;Referrers&quot; (Execute Once; columns code, name, email, active) -&gt; this node.
+// Leads are read from the trigger node by name, because the input of this node is the Referrers rows.
+const LEAD_NODE = &#x27;Webhook&#x27;;
+const REFERRERS_NODE = &#x27;Referrers&#x27;;
+const CODE_FIELDS = [&#x27;ref&#x27;, &#x27;referral&#x27;, &#x27;referralCode&#x27;, &#x27;code_parrain&#x27;, &#x27;parrain&#x27;];
+const MESSAGE_SCAN = true; // also look for &quot;code ABC123&quot; / &quot;ref: ABC123&quot; in the message
+
+const clean = (v) =&gt; String(v == null ? &#x27;&#x27; : v).trim();
+const normCode = (v) =&gt; clean(v).toUpperCase().replace(/[^A-Z0-9]/g, &#x27;&#x27;);
+const normEmail = (v) =&gt; clean(v).toLowerCase();
+
+let rows = [];
+try { rows = $(REFERRERS_NODE).all().map((i) =&gt; i.json); } catch (e) { rows = null; }
+
+const byCode = new Map();
+for (const r of rows || []) {
+  const code = normCode(r.code);
+  const active = !/^(no|non|false|0|inactive|inactif)$/i.test(clean(r.active));
+  if (code.length &gt;= 4 &amp;&amp; active &amp;&amp; !byCode.has(code)) byCode.set(code, r);
+}
+
+function codeFromUrl(u) {
+  const m = clean(u).match(/[?&amp;](?:ref|referral|parrain)=([^&amp;#]+)/i);
+  if (!m) return &#x27;&#x27;;
+  try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+}
+
+function codeFromMessage(msg) {
+  const m = clean(msg).match(/\b(?:code(?:\s+(?:parrain|promo|de parrainage))?|ref(?:erral)?|parrain(?:age)?)\s*[:#-]?\s*((?=[A-Za-z-]*\d)[A-Za-z0-9-]{4,20})\b/i); // must contain a digit, so &quot;code postal&quot; is ignored
+  return m ? m[1] : &#x27;&#x27;;
+}
+
+return $(LEAD_NODE).all().map((item) =&gt; {
+  const src = item.json.body &amp;&amp; typeof item.json.body === &#x27;object&#x27; ? item.json.body : item.json;
+  let raw = &#x27;&#x27;;
+  let found = &#x27;&#x27;;
+  for (const f of CODE_FIELDS) { if (clean(src[f])) { raw = clean(src[f]); found = &#x27;field:&#x27; + f; break; } }
+  if (!raw) { raw = codeFromUrl(src.pageUrl || src.page_url || src.url || src.landingPage); if (raw) found = &#x27;url&#x27;; }
+  if (!raw &amp;&amp; MESSAGE_SCAN) { raw = codeFromMessage(src.message); if (raw) found = &#x27;message&#x27;; }
+
+  const out = { ...item.json, refCode: &#x27;&#x27;, refStatus: &#x27;none&#x27;, refFoundIn: found, referrerName: &#x27;&#x27;, referrerEmail: &#x27;&#x27; };
+  if (rows === null) { out.refStatus = &#x27;error&#x27;; out.refNote = &#x27;Node &quot;&#x27; + REFERRERS_NODE + &#x27;&quot; not found&#x27;; return { json: out }; }
+  if (!raw) return { json: out };
+
+  const code = normCode(raw);
+  out.refCode = code;
+  const r = byCode.get(code);
+  if (!r) { out.refStatus = &#x27;unknown&#x27;; return { json: out }; }
+  out.referrerName = clean(r.name);
+  out.referrerEmail = normEmail(r.email);
+  out.refStatus = out.referrerEmail &amp;&amp; out.referrerEmail === normEmail(src.email) ? &#x27;self&#x27; : &#x27;matched&#x27;;
+  return { json: out };
+});</code></pre>
+<p>Where it looks for the code, in order: a form field (<code>ref</code>, <code>referral</code>, <code>parrain</code>...), the <code>?ref=</code> parameter of the page URL if your form sends it, then the message ("code ABC123", "ref: ABC123"); a code found in the message must contain a digit, so "code postal" is ignored. Codes are compared without case, spaces or dashes. The result:</p>
+<ul><li><code>matched</code>: a known, active code; <code>referrerName</code> and <code>referrerEmail</code> are filled.</li><li><code>self</code>: the lead used their own code. Count it as a normal lead.</li><li><code>unknown</code>: a code that is not in the tab or is marked inactive (<code>no</code>, <code>non</code>, <code>false</code>, <code>0</code>). Check it by hand, it may be a typo.</li><li><code>none</code>: no code. <code>error</code>: the Referrers node is missing or renamed.</li></ul>
+<p>Tested in Node on 13 cases: a code in a field with spaces and a dash, in a URL after UTM parameters, in a French message, an unknown code, an inactive one, one that is too short, a self-referral, "code postal 75011", no code, a missing Referrers node, and a code made by the first node matched back by the second. Not yet run on a live n8n instance.</p>
+<h2>Thank the referrer, carefully</h2><ul><li>Telling a client "your friend Paul contacted us" shares Paul's personal data. Wait until the new lead becomes a client, or thank without naming them: "Someone you recommended got in touch, thank you."</li><li>Send at most one thank-you per referred lead, from your normal address.</li><li>If you offer a reward (a discount, a gift card), write the rule down, give it only for real clients, and tell the new client their friend may get a reward. Do not reward reviews, and check the local rules on incentives.</li></ul>
+<h2>Use it in your numbers</h2><p>Add <code>refStatus</code> to the <a href="weekly-lead-report-email-n8n.html">weekly lead report</a> to see how many leads come from referrals, and give matched referrals extra points in the <a href="explainable-lead-score-0-100-n8n.html">lead score</a>: a lead sent by a client usually converts better than an ad click.</p><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
