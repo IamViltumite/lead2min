@@ -1,0 +1,98 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ranger les photos d&#x27;une demande de devis dans un dossier Google Drive par prospect avec n8n</title><meta name="description" content="Photos de devis perdues dans la boîte mail ? Deux nœuds Code n8n testés vérifient les fichiers (type, taille, nombre), créent un dossier Drive par prospect et y envoient chaque photo ou PDF."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/photos-prospect-dossier-google-drive-n8n.html">
+<meta property="og:title" content="Ranger les photos d&#x27;une demande de devis dans un dossier Google Drive par prospect avec n8n"><meta property="og:description" content="Photos de devis perdues dans la boîte mail ? Deux nœuds Code n8n testés vérifient les fichiers (type, taille, nombre), créent un dossier Drive par prospect et y envoient chaque photo ou PDF."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Ranger les photos d'une demande de devis dans un dossier Google Drive par prospect avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Ranger les photos d&#x27;une demande de devis dans un dossier Google Drive par prospect avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Pour beaucoup d'artisans, les photos sont la demande de devis : une toiture qui fuit, un jardin à refaire, un mur à repeindre. Quand elles arrivent en pièces jointes, elles se perdent dans la boîte mail et on ne les retrouve plus au moment de rappeler le client. Avec n8n et un compte Google gratuit, chaque prospect qui envoie des fichiers a <strong>son propre dossier Google Drive</strong>, nommé avec la date et son nom, avec les fichiers numérotés dedans. Deux nœuds Code et deux nœuds Google Drive, sans module payant.</p>
+<h2>Le workflow</h2><ol><li><strong>Webhook</strong> (POST) qui reçoit votre formulaire en <code>multipart/form-data</code>. Chaque fichier envoyé devient une propriété binaire de l'élément ; ouvrez l'onglet <em>Binary</em> d'une exécution de test pour voir leurs noms. Un <a href="formulaire-html-vers-webhook-n8n.html">formulaire HTML</a> doit avoir <code>enctype="multipart/form-data"</code> sur la balise form.</li><li>Nœud <strong>Code</strong> <code>Prepare upload</code> : vérifie les fichiers et construit le nom du dossier.</li><li><strong>IF</strong> <code>{{ $json.fileCount }}</code> supérieur à 0.</li><li><strong>Google Drive</strong>, Resource <em>Folder</em>, Operation <em>Create</em>, Folder Name <code>{{ $json.folderName }}</code>, parent = un dossier <code>Prospects</code> créé une fois pour toutes.</li><li>Nœud <strong>Code</strong> <code>One item per file</code> : un élément par fichier avec l'ID du nouveau dossier.</li><li><strong>Google Drive</strong>, Resource <em>File</em>, Operation <em>Upload</em>, Input Data Field Name <code>data</code>, File Name <code>{{ $json.fileName }}</code>, Parent Folder by ID <code>{{ $json.folderId }}</code>.</li></ol>
+<h2>Nœud Code 1 : Prepare upload</h2><p>Mode <strong>Run Once for All Items</strong>. Il ne garde que les photos et les PDF (selon l'extension : un <code>.exe</code> déguisé en image est refusé, une vraie photo envoyée en <code>application/octet-stream</code> passe), refuse les fichiers de plus de 15 Mo, les fichiers vides et tout ce qui dépasse 10 fichiers, et liste les refus dans <code>rejected</code> avec la raison. Les noms de fichiers et de dossiers perdent les caractères que Drive ou votre ordinateur n'aiment pas (<code>/ \ : * ? " &lt; &gt; |</code> et caractères de contrôle). Le nom du dossier est <code>date nom repère</code> : le repère de 4 caractères sépare deux prospects « Martin » du même jour. Changez <code>TIME_ZONE</code> si vous n'êtes pas en France.</p>
+<pre><code>// Code node &quot;Prepare upload&quot; - Run Once for All Items
+const MAX_FILES = 10;          // more files than this are ignored
+const MAX_MB = 15;             // per file
+const ALLOWED = [&#x27;jpg&#x27;, &#x27;jpeg&#x27;, &#x27;png&#x27;, &#x27;webp&#x27;, &#x27;heic&#x27;, &#x27;heif&#x27;, &#x27;pdf&#x27;];
+const TIME_ZONE = &#x27;Europe/Paris&#x27;;
+
+const clean = s =&gt; String(s == null ? &#x27;&#x27; : s)
+  .replace(/[\u0000-\u001f\u007f\/\\:*?&quot;&lt;&gt;|]+/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim();
+function toBytes(size) {               // n8n stores fileSize as text like &quot;245 kB&quot; or &quot;1.2 MB&quot;
+  if (typeof size === &#x27;number&#x27;) return size;
+  const m = String(size || &#x27;&#x27;).replace(&#x27;,&#x27;, &#x27;.&#x27;).match(/([\d.]+)\s*(b|kb|mb|gb)?/i);
+  if (!m) return null;
+  const mult = { b: 1, kb: 1e3, mb: 1e6, gb: 1e9 }[(m[2] || &#x27;b&#x27;).toLowerCase()];
+  return Math.round(parseFloat(m[1]) * mult);
+}
+function hash4(s) {                    // short FNV-1a tag so two leads never share a folder
+  let h = 2166136261;
+  for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) &gt;&gt;&gt; 0; }
+  return h.toString(36).slice(-4);
+}
+function pick(obj, re) {
+  const k = Object.keys(obj).find(x =&gt; re.test(x));
+  return k ? clean(obj[k]) : &#x27;&#x27;;
+}
+
+return $input.all().map((item, i) =&gt; {
+  const src = item.json.body &amp;&amp; typeof item.json.body === &#x27;object&#x27; ? item.json.body : item.json;
+  const name = pick(src, /^(full.?)?name$|^nom$|^your.?name$/i)
+    || [pick(src, /^(first.?name|pr[ée]nom)$/i), pick(src, /^(last.?name|nom.?de.?famille)$/i)].filter(Boolean).join(&#x27; &#x27;);
+  const email = pick(src, /e.?mail|courriel/i).toLowerCase();
+  const now = new Date();
+  const day = now.toLocaleDateString(&#x27;sv-SE&#x27;, { timeZone: TIME_ZONE });       // 2026-12-10
+  const who = (name || email.split(&#x27;@&#x27;)[0] || &#x27;lead&#x27;).slice(0, 60);
+  const folderName = `${day} ${who} ${hash4(email + &#x27;|&#x27; + name + &#x27;|&#x27; + now.toISOString() + &#x27;|&#x27; + i)}`;
+
+  const files = [], rejected = [];
+  Object.keys(item.binary || {}).forEach(key =&gt; {
+    const b = item.binary[key] || {};
+    const original = clean(b.fileName) || key;
+    const ext = (clean(b.fileExtension) || (original.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || &#x27;&#x27;).toLowerCase();
+    const bytes = toBytes(b.fileSize);
+    let reason = &#x27;&#x27;;
+    if (!ALLOWED.includes(ext)) reason = &#x27;type &#x27; + (ext || b.mimeType || &#x27;unknown&#x27;);
+    else if (bytes != null &amp;&amp; bytes &gt; MAX_MB * 1e6) reason = &#x27;too large&#x27;;
+    else if (bytes === 0) reason = &#x27;empty&#x27;;
+    else if (files.length &gt;= MAX_FILES) reason = &#x27;too many files&#x27;;
+    if (reason) { rejected.push({ file: original, reason }); return; }
+    const base = original.replace(/\.[a-z0-9]{2,5}$/i, &#x27;&#x27;).slice(0, 60) || &#x27;file&#x27;;
+    files.push({ key, fileName: `${String(files.length + 1).padStart(2, &#x27;0&#x27;)}-${base}.${ext}` });
+  });
+
+  return {
+    json: { ...item.json, leadName: name, leadEmail: email, folderName, files, rejected, fileCount: files.length },
+    binary: item.binary,
+    pairedItem: { item: i },
+  };
+});</code></pre>
+<h2>Nœud Code 2 : One item per file</h2><p>Mode <strong>Run Once for All Items</strong>. Le nœud Google Drive renvoie le nouveau dossier sans les fichiers : ce nœud reprend donc les fichiers dans <code>Prepare upload</code>, retrouvés par le nom du dossier, et met chacun dans la propriété binaire <code>data</code> :</p>
+<pre><code>// Code node &quot;One item per file&quot; - Run Once for All Items, right after Google Drive &quot;Create Folder&quot;
+const prepared = $(&#x27;Prepare upload&#x27;).all();
+const out = [];
+$input.all().forEach((folder, i) =&gt; {
+  const folderId = folder.json.id;
+  const lead = prepared.find(p =&gt; p.json.folderName === folder.json.name);
+  if (!folderId || !lead) return;                       // folder not created: nothing to upload
+  for (const f of lead.json.files) {
+    const bin = (lead.binary || {})[f.key];
+    if (!bin) continue;
+    out.push({
+      json: { folderId, folderName: lead.json.folderName, fileName: f.fileName, leadEmail: lead.json.leadEmail },
+      binary: { data: bin },
+      pairedItem: { item: i },
+    });
+  }
+});
+return out;</code></pre>
+<p>Les deux nœuds ont été testés sous Node sur 6 groupes de cas : trois fichiers avec des tailles écrites <code>2.4 MB</code>, <code>300 kB</code> et en nombre, fichiers refusés <code>.exe</code>, trop gros (<code>16,5 MB</code>) et vides, barres obliques, deux-points et <code>..</code> dans les noms, champs Prénom / Nom de famille, 12 fichiers (10 gardés), prospect sans fichier, fichier sans taille, et deux prospects du même nom dans un même lot (dossiers différents, chaque fichier dans le bon, réponse de dossier sans ID ignorée). Pas exécuté dans une instance n8n réelle avec de vrais envois : faites d'abord une demande de test avec deux photos.</p>
+<h2>Ensuite</h2><ul><li>Mettez le lien du dossier dans votre <a href="google-sheets-crm-prospects-n8n.html">tableau de prospects Google Sheets</a> et dans votre <a href="alerte-telegram-prospect-chaud-n8n.html">alerte sur téléphone</a> : <code>https://drive.google.com/drive/folders/{{ $json.id }}</code> depuis le nœud Create Folder.</li><li>Si <code>rejected</code> n'est pas vide, dites-le dans la réponse automatique (« nous n'avons pas pu lire plan.docx, merci de l'envoyer en PDF ») au lieu de perdre le fichier sans rien dire.</li><li>Avec les photos et la surface, vous pouvez envoyer une <a href="estimation-prix-instantanee-demande-devis-n8n.html">fourchette de prix instantanée</a> et garder le devis personnalisé pour plus tard.</li></ul>
+<h2>Bon à savoir</h2><ul><li>Gardez le dossier <code>Prospects</code> privé, sans partage par lien. Des photos d'un logement sont des données personnelles : supprimez les dossiers des prospects qui ne sont pas devenus clients après un délai fixé, et indiquez-le dans votre politique de confidentialité.</li><li>Un compte Google gratuit a 15 Go partagés entre Gmail, Drive et Photos. Une photo de téléphone pèse 2 à 5 Mo : surveillez l'espace de temps en temps.</li><li>Votre hébergeur et le webhook n8n peuvent refuser les grosses requêtes avant que n8n les voie. Si les gros envois échouent, baissez <code>MAX_MB</code> et demandez moins de photos dans le formulaire.</li><li>Ajoutez les contrôles de <a href="bloquer-spam-formulaire-contact-n8n.html">blocage du spam de formulaire</a> avant l'envoi, pour que les robots ne remplissent pas votre Drive.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
