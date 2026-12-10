@@ -1,0 +1,72 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scoring de prospects gratuit dans n8n : classer les demandes de devis chaud, tiède ou froid</title><meta name="description" content="Sans CRM payant. Un nœud Code n8n testé note chaque prospect de 0 à 100 avec des règles claires (téléphone, budget, urgence, source, zone, qualité de l&#x27;email), le classe chaud, tiède ou froid et explique pourquoi."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/scoring-prospects-chaud-tiede-froid-n8n.html">
+<meta property="og:title" content="Scoring de prospects gratuit dans n8n : classer les demandes de devis chaud, tiède ou froid"><meta property="og:description" content="Sans CRM payant. Un nœud Code n8n testé note chaque prospect de 0 à 100 avec des règles claires (téléphone, budget, urgence, source, zone, qualité de l&#x27;email), le classe chaud, tiède ou froid et explique pourquoi."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Scoring de prospects gratuit dans n8n : classer les demandes de devis chaud, ti\u00e8de ou froid","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Scoring de prospects gratuit dans n8n : classer les demandes de devis chaud, tiède ou froid</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Quand dix demandes de devis arrivent un lundi matin, il faut appeler d'abord la fuite d'eau avec un budget et un numéro de téléphone, et en dernier le message « je me renseigne, peut-être l'an prochain ». Les CRM payants vendent cela sous le nom de « lead scoring ». Pour une petite entreprise de services, une douzaine de règles claires dans un seul nœud Code n8n font le même travail gratuitement, et vous voyez exactement pourquoi chaque prospect a son score.</p>
+<h2>Comment le score est calculé</h2><p>Chaque prospect part de 0. Chaque règle ajoute ou retire des points, le total reste entre 0 et 100, puis une note est donnée : <code>hot</code> (60 et plus), <code>warm</code> (25 à 59) ou <code>cold</code>. Les règles par défaut :</p>
+<ul><li>+15 téléphone fourni, +10 email sur un domaine d'entreprise (pas Gmail, Hotmail, Orange...), +5 nom d'entreprise.</li><li>+10 message détaillé (80 caractères ou plus), −5 message très court.</li><li>+20 besoin urgent (mots comme <em>urgent, aujourd'hui, fuite, en panne</em>, ou un délai de 7 jours ou moins), −15 pas de besoin proche (<em>l'an prochain, je me renseigne</em>, ou 180 jours et plus).</li><li>+20 budget de 5× votre plus petit chantier, +10 budget au moins égal, −10 budget inférieur.</li><li>Points selon la source : recommandation +15, Google Ads ou fiche Google +10, référencement naturel +8...</li><li>−40 hors zone d'intervention, −25 email invalide ou jetable.</li></ul>
+<p>Ces poids sont un point de départ, pas une vérité. Au bout d'un mois, regardez quels prospects sont devenus des clients et déplacez les points.</p>
+<h2>Le nœud Code</h2><p>Mode <em>Run Once for All Items</em>. Placez-le après vos autres nœuds d'enrichissement pour qu'il utilise leurs champs. Les mots-clés reconnaissent l'anglais et le français.</p>
+<pre><code>// n8n Code node &quot;Lead score&quot; - mode: Run Once for All Items
+// Adds leadScore (0-100), leadGrade (hot / warm / cold) and scoreReasons. Edit the rules to match your business.
+const HOT = 60, WARM = 25;
+const FREE_MAIL = [&#x27;gmail.com&#x27;,&#x27;googlemail.com&#x27;,&#x27;yahoo.com&#x27;,&#x27;yahoo.fr&#x27;,&#x27;hotmail.com&#x27;,&#x27;hotmail.fr&#x27;,&#x27;outlook.com&#x27;,&#x27;outlook.fr&#x27;,&#x27;live.com&#x27;,&#x27;live.fr&#x27;,&#x27;icloud.com&#x27;,&#x27;me.com&#x27;,&#x27;aol.com&#x27;,&#x27;gmx.com&#x27;,&#x27;gmx.fr&#x27;,&#x27;orange.fr&#x27;,&#x27;free.fr&#x27;,&#x27;laposte.net&#x27;,&#x27;sfr.fr&#x27;,&#x27;wanadoo.fr&#x27;,&#x27;proton.me&#x27;,&#x27;protonmail.com&#x27;];
+const URGENT = /\b(urgent|asap|today|tomorrow|this week|emergency|leak|broken|aujourd&#x27;hui|demain|cette semaine|urgence|fuite|en panne|vite)\b/i;
+const LATER = /\b(next year|just looking|just curious|no rush|someday|l&#x27;an prochain|l&#x27;année prochaine|je me renseigne|pas pressé|simple curiosité)\b/i;
+const SOURCE_POINTS = { referral: 15, google_ads: 10, paid_search: 10, organic: 8, google_business: 10, direct: 5, social: 3, paid_social: 3 };
+
+const txt = v =&gt; (v === undefined || v === null) ? &#x27;&#x27; : String(v).trim();
+const num = v =&gt; { const n = parseFloat(txt(v).replace(/\s/g, &#x27;&#x27;).replace(&#x27;,&#x27;, &#x27;.&#x27;)); return isFinite(n) ? n : null; };
+
+return $input.all().map(item =&gt; {
+  const j = item.json;
+  let score = 0; const reasons = [];
+  const add = (p, why) =&gt; { score += p; reasons.push((p &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + p + &#x27; &#x27; + why); };
+
+  const email = txt(j.email || j.Email).toLowerCase();
+  const phone = txt(j.phone || j.Phone || j.tel).replace(/[^\d+]/g, &#x27;&#x27;);
+  const msg = txt(j.message || j.Message || j.details);
+  const company = txt(j.company || j.Company);
+
+  if (phone.replace(/\D/g, &#x27;&#x27;).length &gt;= 8) add(15, &#x27;phone given&#x27;);
+  const domain = email.includes(&#x27;@&#x27;) ? email.split(&#x27;@&#x27;).pop() : &#x27;&#x27;;
+  if (domain &amp;&amp; !FREE_MAIL.includes(domain)) add(10, &#x27;company email domain&#x27;);
+  if (company) add(5, &#x27;company name given&#x27;);
+  if (msg.length &gt;= 80) add(10, &#x27;detailed message&#x27;);
+  else if (msg.length &gt; 0 &amp;&amp; msg.length &lt; 15) add(-5, &#x27;very short message&#x27;);
+  const days = num(j.timelineDays); // from the budget + timeline extraction node, if you use it
+  if ((days !== null &amp;&amp; days &lt;= 7) || URGENT.test(msg) || /urgent|asap/i.test(txt(j.timeline))) add(20, &#x27;urgent need&#x27;);
+  else if ((days !== null &amp;&amp; days &gt;= 180) || LATER.test(msg)) add(-15, &#x27;no near-term need&#x27;);
+
+  const budget = num(j.budgetMax !== undefined ? j.budgetMax : j.budget);
+  const MIN_JOB = 300; // your smallest worthwhile job, same currency as the form
+  if (budget !== null &amp;&amp; budget &gt;= MIN_JOB * 5) add(20, &#x27;large budget&#x27;);
+  else if (budget !== null &amp;&amp; budget &gt;= MIN_JOB) add(10, &#x27;budget fits&#x27;);
+  else if (budget !== null &amp;&amp; budget &gt; 0) add(-10, &#x27;budget below minimum job&#x27;);
+
+  const src = txt(j.leadChannel || j.source).toLowerCase();
+  if (SOURCE_POINTS[src]) add(SOURCE_POINTS[src], &#x27;source &#x27; + src);
+
+  if (j.areaStatus === &#x27;out_of_area&#x27;) add(-40, &#x27;outside service area&#x27;);
+  const mailStatus = txt(j.emailStatus || j.status);
+  if (mailStatus === &#x27;invalid&#x27; || mailStatus === &#x27;disposable&#x27;) add(-25, &#x27;bad email&#x27;);
+
+  score = Math.max(0, Math.min(100, score));
+  const grade = score &gt;= HOT ? &#x27;hot&#x27; : score &gt;= WARM ? &#x27;warm&#x27; : &#x27;cold&#x27;;
+  return { json: { ...j, leadScore: score, leadGrade: grade, scoreReasons: reasons.join(&#x27;; &#x27;) } };
+});</code></pre>
+<h2>Il lit ce que vos autres nœuds ajoutent déjà</h2><ul><li><code>budgetMax</code>/<code>budget</code> et <code>timelineDays</code> du <a href="extraire-budget-delai-message-prospect-n8n.html">nœud d'extraction budget et délai</a>.</li><li><code>leadChannel</code> du <a href="suivre-source-prospects-utm-google-sheets-n8n.html">classement des sources UTM</a>.</li><li><code>areaStatus</code> de la <a href="zone-intervention-distance-frais-deplacement-n8n.html">vérification de zone d'intervention</a>.</li><li><code>status</code> ou <code>emailStatus</code> de la <a href="verifier-email-prospect-fautes-frappe-n8n.html">vérification des fautes de frappe dans l'email</a>.</li></ul><p>Tous sont facultatifs : un champ absent ne donne aucun point, jamais d'erreur. Le prospect garde tous ses champs d'origine.</p>
+<h2>Que faire de la note</h2><ul><li><strong>Switch</strong> sur <code>leadGrade</code> : <code>hot</code> → <a href="alerte-slack-nouveau-prospect-n8n.html">alerte immédiate</a> sur téléphone ou messagerie ; <code>warm</code> → réponse automatique normale et appel dans la journée ; <code>cold</code> → réponse automatique seulement, revue en fin de journée.</li><li>Écrivez <code>leadScore</code>, <code>leadGrade</code> et <code>scoreReasons</code> dans votre Google Sheet et triez par score.</li><li>N'utilisez jamais la note pour ignorer quelqu'un. Un prospect froid reçoit quand même une réponse ; le score ne décide que de l'ordre.</li></ul>
+<h2>Testé</h2><p>Exécuté dans Node sur 10 cas : une recommandation urgente avec un gros budget obtient 95 (<code>hot</code>), un prospect Gmail avec téléphone et budget suffisant 25 (<code>warm</code>), « hi » avec un budget de 50 obtient 0 (<code>cold</code>), un prospect urgent hors zone 15 (<code>cold</code>), un élément vide 0, et les budgets écrits <code>1 500,50</code> sont bien lus. Pas encore exécuté dans un workflow n8n réel.</p><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Version prête à l'emploi :</strong> le pack Lead2Min « Services Locaux » fait exactement cela pour cabinets, coachs et artisans : réponse immédiate avec lien de réservation ou vérification de zone par code postal, alerte Telegram, relances J+1 / J+3, modèles de tableau et guide FR/EN. Paiement unique de 19 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
