@@ -1,0 +1,78 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérifier si un prospect est dans votre zone d&#x27;intervention et calculer les frais de déplacement dans n8n</title><meta name="description" content="Les listes de codes postaux oublient les communes voisines. Un nœud Code n8n testé calcule la distance depuis votre dépôt, estime les km de route, classe le prospect dans ou hors zone et choisit la tranche de frais de déplacement."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/zone-intervention-distance-frais-deplacement-n8n.html">
+<meta property="og:title" content="Vérifier si un prospect est dans votre zone d&#x27;intervention et calculer les frais de déplacement dans n8n"><meta property="og:description" content="Les listes de codes postaux oublient les communes voisines. Un nœud Code n8n testé calcule la distance depuis votre dépôt, estime les km de route, classe le prospect dans ou hors zone et choisit la tranche de frais de déplacement."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"V\u00e9rifier si un prospect est dans votre zone d'intervention et calculer les frais de d\u00e9placement dans n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Vérifier si un prospect est dans votre zone d&#x27;intervention et calculer les frais de déplacement dans n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Un plombier, une entreprise de nettoyage, un installateur solaire ou un mécanicien à domicile ne travaille pas « par code postal » mais à une certaine distance de son dépôt. Les listes de codes postaux s'allongent et oublient la commune juste de l'autre côté de la limite. Si chaque prospect a déjà un point GPS, un petit nœud Code n8n vous dit à quelle distance se trouve le chantier, s'il est dans votre zone d'intervention et quels frais de déplacement s'appliquent, avant même de répondre. Aucune API payante : la distance est calculée dans le nœud.</p>
+<h2>Prérequis : un point GPS par prospect</h2><p>Le nœud lit <code>addressLat</code>/<code>addressLon</code>, ou <code>lat</code>/<code>lon</code>/<code>lng</code>/<code>latitude</code>/<code>longitude</code>. Pour la France, le géocodeur gratuit de <a href="verifier-adresse-prospect-base-adresse-nationale-n8n.html">ce guide de vérification d'adresse</a> ajoute exactement ces champs (et un <code>addressStatus</code> que ce nœud comprend). Ailleurs, utilisez un géocodeur dont les conditions autorisent votre usage, ou un formulaire avec une épingle sur carte.</p>
+<h2>Le workflow</h2><ol><li>Le prospect arrive (webhook, formulaire, ligne Google Sheets).</li><li>Le nœud de vérification d'adresse ajoute le point GPS.</li><li>Nœud <strong>Code</strong> <em>Service area</em> (ci-dessous) : distance, statut et frais.</li><li>Un <strong>Switch</strong> sur <code>areaStatus</code> : <code>in_area</code> → réponse normale (avec les frais de déplacement), <code>out_of_area</code> → réponse polie « hors zone », <code>check</code> ou <code>unknown</code> → alerte à un humain, pas de réponse automatique.</li></ol>
+<h2>Le nœud Code</h2><p>Mode <em>Run Once for All Items</em>. Mettez dans <code>BASE</code> les coordonnées de votre dépôt (clic droit sur le lieu dans Google Maps pour les copier) et vos propres tranches de frais.</p>
+<pre><code>// Service area check by distance from your base. Code node, mode: Run Once for All Items.
+// --- settings ---------------------------------------------------------------
+const BASE = { lat: 49.8941, lon: 2.3023 };   // your workshop / office (example: Amiens)
+const ROAD_FACTOR = 1.3;  // straight line x 1.3 = rough road distance; tune it on a few real trips
+const BANDS = [           // checked in order on the estimated road km
+  { upToKm: 20, fee: 0,  label: &#x27;included&#x27; },
+  { upToKm: 40, fee: 25, label: &#x27;zone 2&#x27; },
+  { upToKm: 60, fee: 45, label: &#x27;zone 3&#x27; },
+];                        // beyond the last band = out of area
+// ---------------------------------------------------------------------------
+const num = v =&gt; {
+  if (v === null || v === undefined || v === &#x27;&#x27;) return NaN;
+  return Number(String(v).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
+};
+const pick = (o, keys) =&gt; { for (const k of keys) if (o[k] !== undefined &amp;&amp; o[k] !== &#x27;&#x27;) return o[k]; };
+const rad = d =&gt; d * Math.PI / 180;
+function km(a, b) { // haversine, earth radius 6371 km
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+return $input.all().map(item =&gt; {
+  const j = item.json;
+  const out = { ...j, distanceKm: null, roadKmEstimate: null, travelFee: null, areaBand: &#x27;&#x27;, areaStatus: &#x27;unknown&#x27;, areaNote: &#x27;&#x27; };
+  const lat = num(pick(j, [&#x27;addressLat&#x27;, &#x27;lat&#x27;, &#x27;latitude&#x27;]));
+  const lon = num(pick(j, [&#x27;addressLon&#x27;, &#x27;lon&#x27;, &#x27;lng&#x27;, &#x27;longitude&#x27;]));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) &gt; 90 || Math.abs(lon) &gt; 180 || (lat === 0 &amp;&amp; lon === 0)) {
+    out.areaNote = &#x27;no usable GPS point&#x27;;
+    return { json: out };
+  }
+  const st = String(j.addressStatus || &#x27;&#x27;).toLowerCase();
+  if (st === &#x27;not_found&#x27; || st === &#x27;error&#x27; || st === &#x27;skipped&#x27;) {
+    out.areaNote = &#x27;address status &#x27; + st;
+    return { json: out };
+  }
+  const d = km(BASE, { lat, lon });
+  const road = d * ROAD_FACTOR;
+  out.distanceKm = Math.round(d * 10) / 10;
+  out.roadKmEstimate = Math.round(road);
+  const band = BANDS.find(b =&gt; road &lt;= b.upToKm);
+  if (band) {
+    out.areaStatus = &#x27;in_area&#x27;;
+    out.travelFee = band.fee;
+    out.areaBand = band.label;
+  } else {
+    out.areaStatus = &#x27;out_of_area&#x27;;
+    out.areaNote = &#x27;about &#x27; + out.roadKmEstimate + &#x27; km by road, limit &#x27; + BANDS[BANDS.length - 1].upToKm;
+  }
+  if (st === &#x27;check&#x27;) { // geocoder was unsure: keep the result but ask a human
+    out.areaNote = (out.areaNote ? out.areaNote + &#x27;; &#x27; : &#x27;&#x27;) + &#x27;address to confirm&#x27;;
+    if (out.areaStatus === &#x27;out_of_area&#x27;) out.areaStatus = &#x27;check&#x27;;
+  }
+  return { json: out };
+});</code></pre>
+<h2>Ce qu'il ajoute à chaque prospect</h2><ul><li><code>distanceKm</code> : distance à vol d'oiseau (formule de haversine), une décimale.</li><li><code>roadKmEstimate</code> : vol d'oiseau × <code>ROAD_FACTOR</code>. La route est plus longue que la ligne droite ; 1,2 à 1,4 est courant, mais mesurez quelques-uns de vos vrais trajets et ajustez. C'est une estimation, pas un itinéraire.</li><li><code>areaStatus</code> : <code>in_area</code>, <code>out_of_area</code>, <code>check</code> (adresse jugée douteuse et résultat hors zone : un humain tranche) ou <code>unknown</code> (pas de point GPS exploitable ou vérification d'adresse en échec).</li><li><code>travelFee</code> et <code>areaBand</code> d'après la première tranche qui convient ; <code>null</code> hors zone.</li><li><code>areaNote</code> : la raison, en clair.</li></ul>
+<p>Il ne rejette jamais un prospect en silence : un point à 0,0, des valeurs hors limites ou du texte à la place des nombres donnent <code>unknown</code>, et le prospect garde tous ses champs d'origine. Les décimales avec virgule (<code>50,1054</code>) sont acceptées.</p>
+<h2>Testé</h2><p>Exécuté dans Node sur 10 cas avec un dépôt à Amiens : un point à 1 km est <code>included</code>, Abbeville (environ 41 km à vol d'oiseau, 53 km de route estimés) tombe en <em>zone 3</em>, Paris (environ 115 km) est <code>out_of_area</code>, et les coordonnées absentes, nulles, en texte ou hors limites, une adresse <code>not_found</code> et les adresses douteuses se comportent comme décrit. Pas encore exécuté dans un workflow n8n réel.</p>
+<h2>L'utiliser dans les réponses</h2><ul><li>Dans la réponse : <code>{{ $json.travelFee === 0 ? 'Déplacement inclus.' : 'Frais de déplacement : ' + $json.travelFee + ' €.' }}</code>.</li><li>Injectez <code>travelFee</code> dans une <a href="estimation-prix-instantanee-demande-devis-n8n.html">estimation de prix instantanée</a>.</li><li>Combinez avec l'<a href="attribuer-prospect-secteur-code-postal-n8n.html">attribution par code postal</a> si plusieurs techniciens ont chacun leur dépôt : exécutez le nœud une fois par dépôt, ou gardez une liste de dépôts et prenez le plus proche.</li><li>Hors zone : dites-le gentiment et, si possible, recommandez un confrère. Ne laissez pas la personne sans réponse.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Version prête à l'emploi :</strong> le pack Lead2Min « Services Locaux » fait exactement cela pour cabinets, coachs et artisans : réponse immédiate avec lien de réservation ou vérification de zone par code postal, alerte Telegram, relances J+1 / J+3, modèles de tableau et guide FR/EN. Paiement unique de 19 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
