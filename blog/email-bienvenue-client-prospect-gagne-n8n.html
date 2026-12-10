@@ -1,0 +1,83 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>E-mail de bienvenue quand un prospect devient client : envoyer les prochaines étapes une fois, depuis Google Sheets avec n8n</title><meta name="description" content="Quand le statut d&#x27;un prospect passe à gagné, envoyez un seul e-mail de bienvenue avec vos vraies prochaines étapes et un lien de réservation facultatif. Une fois par client, premier lancement sans risque. Un nœud Code n8n testé, gratuit."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/email-bienvenue-client-prospect-gagne-n8n.html">
+<meta property="og:title" content="E-mail de bienvenue quand un prospect devient client : envoyer les prochaines étapes une fois, depuis Google Sheets avec n8n"><meta property="og:description" content="Quand le statut d&#x27;un prospect passe à gagné, envoyez un seul e-mail de bienvenue avec vos vraies prochaines étapes et un lien de réservation facultatif. Une fois par client, premier lancement sans risque. Un nœud Code n8n testé, gratuit."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"E-mail de bienvenue quand un prospect devient client : envoyer les prochaines \u00e9tapes une fois, depuis Google Sheets avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>E-mail de bienvenue quand un prospect devient client : envoyer les prochaines étapes une fois, depuis Google Sheets avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Le moment où un prospect dit oui est celui où il doute le plus : ai-je bien choisi, que se passe-t-il maintenant, qui appeler ? Un court e-mail de bienvenue envoyé le jour même répond aux trois questions, et ne vous coûte plus rien une fois automatisé. Ce guide envoie un e-mail de bienvenue, une seule fois, à chaque prospect dont le statut passe à <em>gagné</em> dans votre Google Sheet, avec vos prochaines étapes en mots simples. Il utilise n8n, un nœud Code testé et aucun outil payant.</p>
+<h2>Ce que la feuille doit contenir</h2><p>Une ligne par prospect (par exemple le <a href="google-sheets-crm-prospects-n8n.html">CRM gratuit dans Google Sheets</a>) avec <code>email</code>, <code>name</code>, <code>status</code>, une colonne <code>welcomeSentAt</code> vide et, si possible, une date <code>wonAt</code>. Sans <code>wonAt</code>, le nœud prend <code>updatedAt</code>, puis <code>lastContact</code>. Les dates peuvent être au format ISO, européen <code>10/12/2026</code> ou un nombre de date Google Sheets. Une colonne <code>lang</code> qui commence par <code>fr</code> fait passer l'e-mail en français.</p>
+<h2>Le workflow</h2><ol><li><strong>Schedule Trigger</strong> toutes les 15 minutes en heures ouvrées (une fois par heure suffit aussi).</li><li><strong>Google Sheets</strong>, <em>Get Row(s)</em> sur l'onglet des prospects, sans filtre.</li><li>Nœud <strong>Code</strong>, mode <em>Run Once for All Items</em>, avec le code ci-dessous. Il ne renvoie que les lignes à accueillir maintenant.</li><li><strong>Gmail</strong> ou <strong>Send Email</strong> : À <code>{{ $json.email }}</code>, Objet <code>{{ $json.subject }}</code>, HTML <code>{{ $json.html }}</code> (ou Texte <code>{{ $json.text }}</code>).</li><li><strong>Google Sheets</strong> <em>Update Row</em> sur <code>row_number</code> : <code>welcomeSentAt</code> = <code>{{ $('Code').item.json.welcomeSentAt }}</code>.</li></ol>
+<pre><code>// Code node, &quot;Run Once for All Items&quot;. Input: rows of your leads sheet (Google Sheets &quot;Get Rows&quot;).
+const BUSINESS = &#x27;Your Business&#x27;;
+const CONTACT = &#x27;Reply to this email or call +33 6 00 00 00 00&#x27;; // how a new client reaches you
+const BOOKING_URL = &#x27;&#x27;;        // optional: link to book the kick-off call (https only), &#x27;&#x27; = none
+const WON = [&#x27;won&#x27;, &#x27;client&#x27;, &#x27;customer&#x27;, &#x27;signed&#x27;, &#x27;gagne&#x27;, &#x27;signe&#x27;];
+const MAX_AGE_DAYS = 14;       // never welcome clients won longer ago than this (safe first run)
+const STEPS_EN = [&#x27;We confirm the date and the details with you within 2 working days.&#x27;, &#x27;You receive the written quote or order summary to keep.&#x27;, &#x27;On the day, we arrive on time and tell you before we leave what was done.&#x27;];
+const STEPS_FR = [&#x27;Nous confirmons avec vous la date et les détails sous 2 jours ouvrés.&#x27;, &#x27;Vous recevez le devis ou le récapitulatif écrit à conserver.&#x27;, &#x27;Le jour J, nous arrivons à l\&#x27;heure et vous expliquons avant de partir ce qui a été fait.&#x27;];
+
+const DAY = 86400000;
+const now = Date.now();
+
+function norm(s) { return String(s == null ? &#x27;&#x27; : s).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).trim().toLowerCase(); }
+function when(v) {
+  if (v === undefined || v === null || String(v).trim() === &#x27;&#x27;) return null;
+  if (typeof v === &#x27;number&#x27;) return v &gt; 20000 &amp;&amp; v &lt; 80000 ? Date.UTC(1899, 11, 30) + v * DAY : null; // Sheets serial date
+  const s = String(v).trim();
+  const eu = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?$/);
+  if (eu) {
+    const d = new Date(+eu[3], +eu[2] - 1, +eu[1], +(eu[4] || 0), +(eu[5] || 0));
+    return d.getDate() === +eu[1] &amp;&amp; d.getMonth() === +eu[2] - 1 ? d.getTime() : null;
+  }
+  const t = Date.parse(s.replace(&#x27; &#x27;, &#x27;T&#x27;));
+  return isNaN(t) ? null : t;
+}
+function esc(s) { return String(s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, c =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c])); }
+function firstName(n) { const f = String(n || &#x27;&#x27;).trim().split(/\s+/)[0] || &#x27;&#x27;; return f ? f.charAt(0).toUpperCase() + f.slice(1).toLowerCase() : &#x27;&#x27;; }
+
+function message(lang, name) {
+  const fr = /^fr/i.test(String(lang || &#x27;&#x27;));
+  const hi = fr ? (name ? `Bonjour ${name},` : &#x27;Bonjour,&#x27;) : (name ? `Hi ${name},` : &#x27;Hi,&#x27;);
+  const intro = fr ? `Merci de votre confiance : bienvenue chez ${BUSINESS}. Voici ce qui se passe maintenant.` : `Thank you for choosing ${BUSINESS}. Welcome! Here is what happens next.`;
+  const steps = fr ? STEPS_FR : STEPS_EN;
+  const book = /^https:\/\//i.test(BOOKING_URL) ? BOOKING_URL : &#x27;&#x27;;
+  const bookTxt = fr ? &#x27;Choisir un créneau pour notre premier échange&#x27; : &#x27;Pick a time for our kick-off call&#x27;;
+  const ask = fr ? `Une question ? ${CONTACT}.` : `Any question? ${CONTACT}.`;
+  const bye = fr ? &#x27;À très vite,&#x27; : &#x27;Talk soon,&#x27;;
+  const subject = fr ? `Bienvenue chez ${BUSINESS} : les prochaines étapes` : `Welcome to ${BUSINESS}: your next steps`;
+  const text = `${hi}\n\n${intro}\n\n${steps.map((s, i) =&gt; `${i + 1}. ${s}`).join(&#x27;\n&#x27;)}\n\n${book ? `${bookTxt}: ${book}\n\n` : &#x27;&#x27;}${ask}\n\n${bye}\n${BUSINESS}`;
+  const html = `&lt;p&gt;${esc(hi)}&lt;/p&gt;&lt;p&gt;${esc(intro)}&lt;/p&gt;&lt;ol&gt;${steps.map(s =&gt; `&lt;li&gt;${esc(s)}&lt;/li&gt;`).join(&#x27;&#x27;)}&lt;/ol&gt;`
+    + (book ? `&lt;p&gt;&lt;a href=&quot;${esc(book)}&quot;&gt;${esc(bookTxt)}&lt;/a&gt;&lt;/p&gt;` : &#x27;&#x27;)
+    + `&lt;p&gt;${esc(ask)}&lt;/p&gt;&lt;p&gt;${esc(bye)}&lt;br&gt;${esc(BUSINESS)}&lt;/p&gt;`;
+  return { subject, text, html };
+}
+
+const won = WON.map(norm);
+const seen = new Set();
+const out = [];
+for (const item of $input.all()) {
+  const r = item.json || {};
+  if (!won.includes(norm(r.status))) continue;
+  if (String(r.welcomeSentAt == null ? &#x27;&#x27; : r.welcomeSentAt).trim()) continue; // already welcomed (any value counts)
+  const email = String(r.email || &#x27;&#x27;).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || seen.has(email)) continue;  // one welcome per address per run
+  const wonAt = when(r.wonAt) ?? when(r.updatedAt) ?? when(r.lastContact);
+  if (wonAt === null || wonAt &gt; now + DAY || now - wonAt &gt; MAX_AGE_DAYS * DAY) continue;
+  seen.add(email);
+  out.push({ json: { row_number: r.row_number, email, welcomeSentAt: new Date(now).toISOString(), ...message(r.lang, firstName(r.name)) } });
+}
+return out;</code></pre>
+<h2>Réglages</h2><ul><li><code>BUSINESS</code> et <code>CONTACT</code> : votre nom et la façon dont un nouveau client vous joint.</li><li><code>STEPS_FR</code> / <code>STEPS_EN</code> : vos vraies prochaines étapes, 2 à 4 phrases courtes. Ne promettez que ce que vous faites vraiment : un e-mail qui annonce « sous 2 jours » suivi de rien est pire que pas d'e-mail.</li><li><code>BOOKING_URL</code> : un lien facultatif pour réserver le premier échange (par exemple une <a href="calcom-webhook-reservation-google-sheets-n8n.html">page Cal.com</a>). Seuls les liens <code>https://</code> sont utilisés.</li><li><code>WON</code> : les statuts qui veulent dire « client ». Majuscules et accents sont ignorés : <code>Gagné</code>, <code>gagne</code> et <code>GAGNE</code> correspondent tous.</li><li><code>MAX_AGE_DAYS</code> : les lignes gagnées depuis plus longtemps sont ignorées, pour que le premier lancement n'écrive pas aux clients de l'an dernier. Les lignes sans date lisible sont ignorées pour la même raison.</li></ul>
+<p>Ce qu'il fait : ignore les lignes dont <code>welcomeSentAt</code> contient quoi que ce soit (une date, « oui », « x »), les e-mails invalides et les dates impossibles comme <code>31/02/2026</code> ; envoie au plus un e-mail par adresse et par passage, même si l'adresse figure sur deux lignes ; nettoie le prénom (<code>marie dupont</code> devient <code>Marie</code>) et l'échappe dans le HTML.</p>
+<p>Testé sous Node sur 12 lignes : statut français accentué, repli sur <code>updatedAt</code>, prospect encore au stade devis, déjà accueilli, gagné il y a 40 jours, sans date, e-mail invalide, date européenne, nombre de date Sheets avec du HTML dans le nom, adresse en double, date impossible et marqueur non daté ; plus le lien de réservation avec <code>&amp;</code> échappé et un lien <code>javascript:</code> refusé.</p>
+<h2>Bon à savoir</h2><ul><li>L'e-mail de bienvenue est un message de service à quelqu'un qui vient de vous confier un travail : pas besoin de consentement marketing. N'y ajoutez pas de promotion : gardez les lettres d'information pour les personnes qui <a href="lien-desabonnement-emails-relance-n8n.html">peuvent se désabonner</a>.</li><li>Arrêtez vos relances au même moment : le <a href="recap-prospects-oublies-google-sheets-n8n.html">récapitulatif des prospects oubliés</a> et la plupart des relances ignorent déjà <code>gagné</code>.</li><li>Après la prestation, l'e-mail suivant naturel est la <a href="demander-avis-google-client-apres-prestation-n8n.html">demande d'avis Google</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
