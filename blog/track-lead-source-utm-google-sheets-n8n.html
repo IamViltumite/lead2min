@@ -30,20 +30,59 @@ document.querySelectorAll('form').forEach(f =&gt;
 &lt;/script&gt;</code></pre>
 <p>Tag your own links: a Facebook post link becomes <code>https://yoursite.com/?utm_source=facebook&amp;utm_medium=social&amp;utm_campaign=december</code>. Ads get <code>utm_medium=cpc</code>.</p>
 <h2>Step 3: clean the values in n8n</h2>
-<p>Add a Code node after the Webhook. It turns messy values (<code>Facebook</code>, <code>lm.facebook.com</code>, empty) into one readable source and a channel.</p>
-<pre><code>const known = { google: 'Google', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn' };
-return $input.all().map(i =&gt; {
-  const b = i.json.body || i.json;
-  let src = String(b.utm_source || '').toLowerCase().trim();
-  if (!src &amp;&amp; b.referrer) { try { src = new URL(b.referrer).hostname.replace(/^www[.]/, ''); } catch (e) {} }
-  const key = Object.keys(known).find(k =&gt; src.includes(k));
-  const source = key ? known[key] : (src || 'Direct');
-  const paid = /cpc|paid|ads/i.test(String(b.utm_medium || ''));
-  return { json: { ...b, source, channel: paid ? 'paid' : (src ? 'organic/referral' : 'direct'), campaign: b.utm_campaign || '' } };
+<p>Add a Code node after the Webhook. It turns messy values (<code>Facebook</code>, <code>lm.facebook.com</code>, empty) into one clean channel (paid search, paid social, organic search, email, referral, direct...) and a source.</p>
+<pre><code>// Lead source attribution: UTM tags, click IDs and referrer -&gt; one clean &quot;channel&quot;. Code node, mode &quot;Run Once for All Items&quot;.
+// Reads utm_* / gclid / fbclid / msclkid from form fields OR from a page URL field, then the referrer.
+const URL_FIELDS = [&#x27;page&#x27;, &#x27;pageurl&#x27;, &#x27;page_url&#x27;, &#x27;url&#x27;, &#x27;landing&#x27;, &#x27;landingpage&#x27;, &#x27;landing_page&#x27;, &#x27;source_url&#x27;];
+const REF_FIELDS = [&#x27;referrer&#x27;, &#x27;referer&#x27;, &#x27;ref&#x27;, &#x27;document_referrer&#x27;];
+const OWN_DOMAINS = [&#x27;example.com&#x27;]; // your own site(s): a referrer from here is not a source
+const SEARCH = [&#x27;google.&#x27;, &#x27;bing.com&#x27;, &#x27;duckduckgo.com&#x27;, &#x27;yahoo.&#x27;, &#x27;ecosia.org&#x27;, &#x27;qwant.com&#x27;, &#x27;yandex.&#x27;, &#x27;baidu.com&#x27;, &#x27;search.brave.com&#x27;];
+const SOCIAL = [&#x27;facebook.com&#x27;, &#x27;fb.com&#x27;, &#x27;instagram.com&#x27;, &#x27;linkedin.com&#x27;, &#x27;lnkd.in&#x27;, &#x27;t.co&#x27;, &#x27;x.com&#x27;, &#x27;twitter.com&#x27;, &#x27;tiktok.com&#x27;, &#x27;youtube.com&#x27;, &#x27;pinterest.&#x27;, &#x27;reddit.com&#x27;, &#x27;whatsapp.com&#x27;, &#x27;wa.me&#x27;, &#x27;snapchat.com&#x27;, &#x27;threads.net&#x27;];
+const EMAIL_HOSTS = [&#x27;mail.google.com&#x27;, &#x27;outlook.live.com&#x27;, &#x27;outlook.office.com&#x27;, &#x27;mail.yahoo.com&#x27;];
+
+const norm = s =&gt; String(s ?? &#x27;&#x27;).toLowerCase().trim();
+const flat = j =&gt; ({ ...(j.query || {}), ...j, ...(j.body || {}) });
+const pick = (b, keys) =&gt; { for (const key of Object.keys(b)) if (keys.includes(norm(key)) &amp;&amp; b[key] != null &amp;&amp; String(b[key]).trim() !== &#x27;&#x27;) return String(b[key]).trim(); return &#x27;&#x27;; };
+const parseUrl = s =&gt; { try { return new URL(/^https?:\/\//i.test(s) ? s : &#x27;https://&#x27; + s); } catch { return null; } };
+const host = s =&gt; { const u = parseUrl(s); return u ? u.hostname.toLowerCase().replace(/^www\.|^m\.|^l\.|^lm\./, &#x27;&#x27;) : &#x27;&#x27;; };
+const has = (h, list) =&gt; list.some(d =&gt; d.endsWith(&#x27;.&#x27;) ? h.startsWith(d) || h.includes(&#x27;.&#x27; + d) : h === d || h.endsWith(&#x27;.&#x27; + d));
+const clean = v =&gt; norm(v).replace(/\s+/g, &#x27; &#x27;).slice(0, 100);
+
+return $input.all().map(item =&gt; {
+  const j = item.json, b = flat(j);
+  const page = pick(b, URL_FIELDS), u = page ? parseUrl(page) : null;
+  const fromUrl = k =&gt; (u &amp;&amp; u.searchParams.get(k)) || &#x27;&#x27;;
+  const get = k =&gt; clean(pick(b, [k]) || fromUrl(k));
+  const utm = { source: get(&#x27;utm_source&#x27;), medium: get(&#x27;utm_medium&#x27;), campaign: get(&#x27;utm_campaign&#x27;), term: get(&#x27;utm_term&#x27;), content: get(&#x27;utm_content&#x27;) };
+  const clickId = [&#x27;gclid&#x27;, &#x27;gbraid&#x27;, &#x27;wbraid&#x27;, &#x27;msclkid&#x27;, &#x27;fbclid&#x27;, &#x27;ttclid&#x27;, &#x27;li_fat_id&#x27;].find(k =&gt; get(k)) || &#x27;&#x27;;
+  const ref = pick(b, REF_FIELDS), refHost = ref ? host(ref) : &#x27;&#x27;;
+  const external = refHost &amp;&amp; !has(refHost, OWN_DOMAINS.map(norm));
+  const m = utm.medium, s = utm.source;
+  let channel, why;
+  if ([&#x27;gclid&#x27;, &#x27;gbraid&#x27;, &#x27;wbraid&#x27;, &#x27;msclkid&#x27;].includes(clickId)) { channel = &#x27;paid-search&#x27;; why = clickId; }
+  else if (/^(cpc|ppc|paid|paidsearch|paid-search|sem)$/.test(m)) { channel = has(s, SOCIAL) || /facebook|instagram|meta|linkedin|tiktok/.test(s) ? &#x27;paid-social&#x27; : &#x27;paid-search&#x27;; why = &#x27;utm_medium&#x27;; }
+  else if ([&#x27;fbclid&#x27;, &#x27;ttclid&#x27;, &#x27;li_fat_id&#x27;].includes(clickId) &amp;&amp; /paid|cpc|ad/.test(m)) { channel = &#x27;paid-social&#x27;; why = clickId; }
+  else if (/^(paid[-_ ]?social|social[-_ ]?paid|cpm|display|banner)$/.test(m)) { channel = /display|banner|cpm/.test(m) &amp;&amp; !/facebook|instagram|meta|linkedin|tiktok/.test(s) ? &#x27;display&#x27; : &#x27;paid-social&#x27;; why = &#x27;utm_medium&#x27;; }
+  else if (/e-?mail|newsletter/.test(m) || /newsletter|mailchimp|brevo|mailerlite/.test(s)) { channel = &#x27;email&#x27;; why = &#x27;utm&#x27;; }
+  else if (/^(sms|text)$/.test(m)) { channel = &#x27;sms&#x27;; why = &#x27;utm_medium&#x27;; }
+  else if (/^(social|social-network|social-media|sm|organic-social)$/.test(m) || (s &amp;&amp; has(s.includes(&#x27;.&#x27;) ? s : s + &#x27;.com&#x27;, SOCIAL))) { channel = &#x27;organic-social&#x27;; why = &#x27;utm&#x27;; }
+  else if (/^(referral|partner|affiliate)$/.test(m)) { channel = &#x27;referral&#x27;; why = &#x27;utm_medium&#x27;; }
+  else if (/^(qr|print|flyer|offline)$/.test(m)) { channel = &#x27;offline&#x27;; why = &#x27;utm_medium&#x27;; }
+  else if (s || m || utm.campaign) { channel = &#x27;other-campaign&#x27;; why = &#x27;utm&#x27;; }
+  else if (clickId === &#x27;fbclid&#x27; || clickId === &#x27;ttclid&#x27;) { channel = &#x27;organic-social&#x27;; why = clickId; }
+  else if (external &amp;&amp; has(refHost, EMAIL_HOSTS)) { channel = &#x27;email&#x27;; why = &#x27;referrer&#x27;; }
+  else if (external &amp;&amp; has(refHost, SEARCH)) { channel = &#x27;organic-search&#x27;; why = &#x27;referrer&#x27;; }
+  else if (external &amp;&amp; has(refHost, SOCIAL)) { channel = &#x27;organic-social&#x27;; why = &#x27;referrer&#x27;; }
+  else if (external) { channel = &#x27;referral&#x27;; why = &#x27;referrer&#x27;; }
+  else { channel = &#x27;direct&#x27;; why = &#x27;none&#x27;; }
+  return { json: { ...j,
+    leadChannel: channel, leadChannelReason: why,
+    leadSource: s || (external ? refHost : &#x27;&#x27;), leadMedium: m, leadCampaign: utm.campaign, leadTerm: utm.term, leadContent: utm.content,
+    leadClickId: clickId, leadReferrer: external ? refHost : &#x27;&#x27;, leadLandingPage: u ? u.origin + u.pathname : &#x27;&#x27; } };
 });</code></pre>
-<p>Results: <code>utm_source=Facebook&amp;utm_medium=cpc</code> → Facebook / paid; a visitor from Google search with no tags → Google / organic/referral; a portal link → its domain; nothing at all → Direct.</p>
+<p>Set <code>OWN_DOMAINS</code> to your own domain first. Results: <code>utm_source=facebook&amp;utm_medium=cpc</code> → <code>paid-social</code>; <code>google</code> + <code>cpc</code>, or a <code>gclid</code>/<code>msclkid</code> → <code>paid-search</code>; a visit from Google or DuckDuckGo with no tags → <code>organic-search</code>; a link in a newsletter → <code>email</code>; another site → <code>referral</code>; nothing at all → <code>direct</code>. UTM tags always win over the referrer. Want click IDs too? Add a hidden field <code>page</code> filled with <code>location.href</code>: the node reads <code>gclid</code>, <code>fbclid</code> and the UTM tags from it. The new fields are <code>leadChannel</code>, <code>leadSource</code>, <code>leadMedium</code>, <code>leadCampaign</code>, <code>leadClickId</code> and <code>leadReferrer</code>; every original field is kept. Tested in Node on 9 groups of cases (click IDs, case, each channel, referrer only, own domain, broken URLs, GET query, look-alike domains, batches); not run in a live n8n instance.</p>
 <h2>Step 4: log it</h2>
-<p>Add <code>source</code>, <code>channel</code> and <code>campaign</code> columns to your <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead log</a>. Then the <a href="weekly-lead-report-email-n8n.html">weekly lead report</a> can count leads per source for you.</p>
+<p>Add <code>leadChannel</code>, <code>leadSource</code> and <code>leadCampaign</code> columns to your <a href="google-sheets-lead-crm-n8n-dedupe.html">Google Sheets lead log</a>. Then the <a href="weekly-lead-report-email-n8n.html">weekly lead report</a> can count leads per source for you.</p>
 <h2>Keep it honest</h2><ul>
 <li>This stores only where the visit came from, not who the person is beyond what they typed. Mention form data use in your privacy notice.</li>
 <li>Direct is not a channel; a high Direct count usually means untagged links. Tag every link you control.</li></ul><h2>Related guides</h2><ul><li><a href="google-forms-instant-reply-n8n.html">Google Forms auto-reply: send every respondent an instant, personal answer with n8n</a></li><li><a href="tally-form-instant-reply-n8n.html">Tally form auto-reply: answer every lead in seconds with n8n (free webhook)</a></li><li><a href="normalize-lead-phone-numbers-n8n.html">Normalize lead phone numbers to +33 / +212 format in n8n (E.164, tested code)</a></li></ul>
