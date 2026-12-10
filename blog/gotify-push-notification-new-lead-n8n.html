@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Self-hosted phone alert for every new lead with Gotify and n8n</title><meta name="description" content="Get a push notification on your Android phone for each new lead with Gotify, the free self-hosted notification server, and n8n. Hot-lead priority, private mode, tested Code node."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/gotify-push-notification-new-lead-n8n.html">
+<meta property="og:title" content="Self-hosted phone alert for every new lead with Gotify and n8n"><meta property="og:description" content="Get a push notification on your Android phone for each new lead with Gotify, the free self-hosted notification server, and n8n. Hot-lead priority, private mode, tested Code node."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Self-hosted phone alert for every new lead with Gotify and n8n","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Self-hosted phone alert for every new lead with Gotify and n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>If you already run n8n on your own server, you can get a phone notification for every new lead without sending lead data to any third-party push service. <strong>Gotify</strong> is a free, open-source (MIT) notification server you host next to n8n, with an Android app that receives the messages. This guide builds the alert in one Code node and one HTTP Request.</p>
+<h2>What you need</h2><ul><li>A server or VPS where Docker runs (the one hosting n8n is fine).</li><li>The Gotify Android app (Google Play or F-Droid). There is no official iPhone app; on iPhone use <a href="ntfy-push-notification-new-lead-n8n.html">ntfy</a> or a <a href="n8n-telegram-hot-lead-alert.html">Telegram alert</a> instead.</li><li>A lead flow in n8n (<a href="html-form-to-n8n-webhook.html">HTML form</a>, <a href="tally-form-webhook-to-n8n-lead.html">Tally</a>...).</li></ul>
+<h2>Step 1: run Gotify</h2><ol><li>Start it with Docker: <code>docker run -d -p 8070:80 -v gotify-data:/app/data gotify/server</code>, then put it behind HTTPS (the same reverse proxy as n8n).</li><li>Open the web UI and <strong>change the default admin password at once</strong>.</li><li><em>Apps</em> &gt; <em>Create application</em> (for example "Leads") and copy its <strong>token</strong>. This token can only send messages.</li><li>In the Android app, log in to your server with a user account (not the app token) and allow notifications.</li></ol>
+<h2>Step 2: the Code node</h2><p>After the step that has the lead, add a <strong>Code</strong> node in <em>Run Once for Each Item</em> mode:</p>
+<pre><code>// n8n Code node (Run Once for Each Item): build a Gotify push message for a new lead.
+const HOT_SCORE = 70;      // score &gt;= this -&gt; priority 8 (high)
+const PRIVATE_MODE = false; // true = no email/phone/message sent to the Gotify server
+const OPEN_URL = &#x27;&#x27;;       // optional https link opened when you tap the notification (your lead sheet / CRM)
+const LANG = &#x27;en&#x27;;         // &#x27;en&#x27; or &#x27;fr&#x27;
+const L = LANG === &#x27;fr&#x27;
+  ? { t: &#x27;Nouveau prospect&#x27;, none: &#x27;(pas de message)&#x27;, src: &#x27;Source&#x27;, tel: &#x27;Tél&#x27;, mail: &#x27;E-mail&#x27;, hot: &#x27;CHAUD&#x27; }
+  : { t: &#x27;New lead&#x27;, none: &#x27;(no message)&#x27;, src: &#x27;Source&#x27;, tel: &#x27;Phone&#x27;, mail: &#x27;Email&#x27;, hot: &#x27;HOT&#x27; };
+const d = ($json.body &amp;&amp; typeof $json.body === &#x27;object&#x27;) ? $json.body : $json;
+const pick = (...k) =&gt; { for (const x of k) { const v = d[x]; if (v !== undefined &amp;&amp; v !== null &amp;&amp; String(v).trim() !== &#x27;&#x27;) return String(v).trim(); } return &#x27;&#x27;; };
+const clean = s =&gt; s.replace(/[\u0000-\u001f\u007f]+/g, &#x27; &#x27;).replace(/\s+/g, &#x27; &#x27;).trim();
+const cut = (s, n) =&gt; s.length &gt; n ? s.slice(0, n - 1) + &#x27;…&#x27; : s;
+let name = clean(pick(&#x27;name&#x27;, &#x27;full_name&#x27;, &#x27;fullName&#x27;, &#x27;nom_complet&#x27;, &#x27;nom&#x27;) || [pick(&#x27;first_name&#x27;, &#x27;firstName&#x27;, &#x27;prenom&#x27;, &#x27;prénom&#x27;), pick(&#x27;last_name&#x27;, &#x27;lastName&#x27;)].join(&#x27; &#x27;));
+if (/@/.test(name)) name = &#x27;&#x27;;
+let email = pick(&#x27;email&#x27;, &#x27;e-mail&#x27;, &#x27;mail&#x27;, &#x27;courriel&#x27;).toLowerCase();
+if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) email = &#x27;&#x27;;
+const raw = pick(&#x27;phone&#x27;, &#x27;tel&#x27;, &#x27;telephone&#x27;, &#x27;téléphone&#x27;, &#x27;mobile&#x27;, &#x27;portable&#x27;).replace(/[^\d+]/g, &#x27;&#x27;).replace(/(?!^)\+/g, &#x27;&#x27;);
+const n = raw.replace(/\D/g, &#x27;&#x27;).length;
+const phone = n &gt;= 8 &amp;&amp; n &lt;= 15 ? raw : &#x27;&#x27;;
+const message = clean(pick(&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;, &#x27;demande&#x27;));
+const source = clean(pick(&#x27;source&#x27;, &#x27;utm_source&#x27;, &#x27;form&#x27;));
+const score = Number(pick(&#x27;score&#x27;, &#x27;leadScore&#x27;));
+const hot = pick(&#x27;score&#x27;, &#x27;leadScore&#x27;) !== &#x27;&#x27; &amp;&amp; Number.isFinite(score) &amp;&amp; score &gt;= HOT_SCORE;
+const who = PRIVATE_MODE ? (name.split(&#x27; &#x27;)[0] || &#x27;?&#x27;) : (name || email || phone || &#x27;?&#x27;);
+const lines = [];
+if (!PRIVATE_MODE) {
+  if (phone) lines.push(L.tel + &#x27;: &#x27; + phone);
+  if (email) lines.push(L.mail + &#x27;: &#x27; + email);
+  lines.push(message ? cut(message, 400) : L.none);
+}
+if (source) lines.push(L.src + &#x27;: &#x27; + cut(source, 60));
+const gotify = {
+  title: cut((hot ? L.hot + &#x27; · &#x27; : &#x27;&#x27;) + L.t + &#x27;: &#x27; + who, 100),
+  message: lines.join(&#x27;\n&#x27;) || L.t,
+  priority: hot ? 8 : 5,
+  extras: { &#x27;client::display&#x27;: { contentType: &#x27;text/plain&#x27; } },
+};
+if (/^https:\/\/[^\s]+$/i.test(OPEN_URL)) gotify.extras[&#x27;client::notification&#x27;] = { click: { url: OPEN_URL } };
+return { json: { ...$json, gotify, hot, notify: !!(name || email || phone) } };</code></pre>
+<p>What it does:</p><ul><li>Reads common field names in English and French, from the webhook <code>body</code> or the item itself.</li><li>Keeps a valid email only, a phone with 8 to 15 digits, a message cut at 400 characters, and strips control characters.</li><li><strong>Priority 8</strong> and a "HOT" title when the score reaches <code>HOT_SCORE</code>, priority 5 otherwise; set the matching notification behaviour in the app.</li><li>Plain text display, so nothing in the lead message is rendered as Markdown or a link.</li><li>Optional <code>OPEN_URL</code>: an https link (your lead sheet or CRM) opened when you tap the notification. Anything not https is ignored.</li><li><code>PRIVATE_MODE</code> sends only the first name and source, if you prefer no contact details on the notification server.</li><li><code>notify</code> is false when there is no name, email or phone, so an IF node can skip empty submissions.</li></ul>
+<p>Tested in Node on 10 cases: hot and normal leads, bad email, short phone, private mode, French labels, long message, tap link and a non-https link, empty input.</p>
+<h2>Step 3: send it</h2><ol><li><strong>IF</strong> <code>{{ $json.notify }}</code> is true.</li><li><strong>HTTP Request</strong>: POST <code>https://YOUR-GOTIFY/message</code>, Authentication <em>Generic Credential Type</em> &gt; <em>Header Auth</em> with name <code>X-Gotify-Key</code> and the application token as value, Send Body JSON, <em>Using JSON</em>: <code>{{ JSON.stringify($json.gotify) }}</code>.</li><li>Turn on <em>Retry On Fail</em>, and connect the error output so a down Gotify server never stops your <a href="n8n-error-workflow-alert-when-lead-workflow-fails.html">auto-reply</a>.</li></ol>
+<h2>Good to know</h2><ul><li>Keep the token in an n8n credential, not in the URL: URLs end up in logs.</li><li>Gotify keeps messages until you delete them; clear old ones in the web UI or with its API if notifications contain contact details.</li><li>Not tested on a live Gotify server: the field names come from Gotify's message API (title, message, priority, extras). Send one test lead first.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
