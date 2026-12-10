@@ -1,0 +1,83 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Récapitulatif quotidien des prospects oubliés : recevoir par e-mail les prospects bloqués trop longtemps à une étape, depuis Google Sheets avec n8n</title><meta name="description" content="Un e-mail chaque matin avec les prospects restés trop longtemps en nouveau, contacté ou devis, triés par retard. Seuils par statut, prospects fermés ignorés, dates incorrectes signalées. Un nœud Code n8n testé, gratuit."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/recap-prospects-oublies-google-sheets-n8n.html">
+<meta property="og:title" content="Récapitulatif quotidien des prospects oubliés : recevoir par e-mail les prospects bloqués trop longtemps à une étape, depuis Google Sheets avec n8n"><meta property="og:description" content="Un e-mail chaque matin avec les prospects restés trop longtemps en nouveau, contacté ou devis, triés par retard. Seuils par statut, prospects fermés ignorés, dates incorrectes signalées. Un nœud Code n8n testé, gratuit."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"R\u00e9capitulatif quotidien des prospects oubli\u00e9s : recevoir par e-mail les prospects bloqu\u00e9s trop longtemps \u00e0 une \u00e9tape, depuis Google Sheets avec n8n","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Récapitulatif quotidien des prospects oubliés : recevoir par e-mail les prospects bloqués trop longtemps à une étape, depuis Google Sheets avec n8n</h1><p class="meta">2026-12-01 · Lead2Min</p><p>La plupart des prospects perdus ne partent pas chez un concurrent : ils sont oubliés. Un devis envoyé il y a deux semaines sans relance, un « nouveau » prospect que personne n'a rappelé, un prospect « contacté » qui attend une réponse qui n'arrive pas. Ce guide vous envoie chaque matin un seul e-mail avec les prospects restés trop longtemps à la même étape, triés par retard. Il lit votre feuille Google Sheets dans n8n, avec un seul nœud Code testé et aucun outil payant.</p>
+<h2>Ce que la feuille doit contenir</h2><p>Une ligne par prospect (par exemple le <a href="google-sheets-crm-prospects-n8n.html">CRM gratuit dans Google Sheets</a>) avec une colonne <code>status</code> et une colonne de date mise à jour à chaque action : <code>updatedAt</code> ou <code>lastContact</code>. À défaut, le nœud prend <code>date</code>, <code>createdAt</code> ou <code>timestamp</code>. Les dates peuvent être au format ISO (<code>2026-12-10</code> ou <code>2026-12-10T09:30:00Z</code>), au format français <code>10/12/2026</code> avec ou sans heure, ou un numéro de série de date Google Sheets. Une date sans fuseau horaire est lue dans le fuseau de votre serveur n8n.</p>
+<h2>Le workflow</h2><ol><li><strong>Schedule Trigger</strong> : chaque jour à 8 h (ou seulement en semaine).</li><li><strong>Google Sheets</strong>, <em>Get Row(s)</em> sur l'onglet des prospects, sans filtre, pour recevoir toutes les lignes.</li><li>Nœud <strong>Code</strong>, mode <em>Run Once for All Items</em>, avec le code ci-dessous.</li><li><strong>IF</strong> <code>{{ $json.staleCount }}</code> supérieur à 0, pour ne recevoir aucun e-mail les bons jours.</li><li><strong>Gmail</strong> ou <strong>Send Email</strong> vers vous-même : objet <code>{{ $json.subject }}</code>, corps HTML <code>{{ $json.html }}</code>.</li></ol>
+<pre><code>// Stale-lead digest: one email listing leads stuck too long in their stage.
+// Mode: Run Once for All Items. Input: every row of the leads sheet.
+const MAX_DAYS = { new: 1, contacted: 3, quoted: 7, &#x27;follow-up&#x27;: 5, nouveau: 1, contacte: 3, devis: 7, relance: 5 };
+const DEFAULT_DAYS = 7;            // any other open status
+const CLOSED = [&#x27;won&#x27;, &#x27;lost&#x27;, &#x27;client&#x27;, &#x27;closed&#x27;, &#x27;spam&#x27;, &#x27;bounced&#x27;, &#x27;unsubscribed&#x27;, &#x27;gagne&#x27;, &#x27;perdu&#x27;, &#x27;ferme&#x27;];
+const DATE_FIELDS = [&#x27;updatedAt&#x27;, &#x27;lastContact&#x27;, &#x27;last_contact&#x27;, &#x27;date&#x27;, &#x27;createdAt&#x27;, &#x27;timestamp&#x27;];
+const MAX_ROWS = 50;               // rows shown in the email
+const SHEET_URL = &#x27;&#x27;;              // optional link to the sheet
+
+const now = Date.now();
+const norm = (s) =&gt; String(s == null ? &#x27;&#x27; : s).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).trim().toLowerCase();
+const esc = (s) =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, (c) =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c]));
+
+function parseDate(v) {
+  if (v == null || v === &#x27;&#x27;) return null;
+  if (typeof v === &#x27;number&#x27; || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
+    const n = Number(v);                                   // Google Sheets serial day
+    if (n &gt; 20000 &amp;&amp; n &lt; 80000) return Math.round((n - 25569) * 86400000);
+    return null;
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (m) {                                                 // dd/mm/yyyy [hh:mm[:ss]] (European order)
+    const t = new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    return t.getDate() === +m[1] &amp;&amp; t.getMonth() === +m[2] - 1 ? t.getTime() : null;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return null;           // only ISO otherwise
+  const t = Date.parse(s.length === 10 ? s + &#x27;T00:00:00&#x27; : s);
+  return isNaN(t) ? null : t;
+}
+
+const stale = [], noDate = [];
+let open = 0;
+for (const { json: r } of $input.all()) {
+  const status = norm(r.status) || &#x27;new&#x27;;
+  if (CLOSED.includes(status)) continue;
+  open++;
+  let when = null, field = &#x27;&#x27;;
+  for (const f of DATE_FIELDS) { const t = parseDate(r[f]); if (t != null) { when = t; field = f; break; } }
+  const who = r.name || r.email || r.phone || (&#x27;row &#x27; + (r.row_number || &#x27;?&#x27;));
+  if (when == null) { noDate.push({ who, status }); continue; }
+  if (when &gt; now + 3600000) { noDate.push({ who, status, future: true }); continue; }
+  const days = Math.floor((now - when) / 86400000);
+  const limit = MAX_DAYS[status] != null ? MAX_DAYS[status] : DEFAULT_DAYS;
+  if (days &gt; limit) stale.push({ who, email: r.email || &#x27;&#x27;, phone: r.phone || &#x27;&#x27;, status, days, over: days - limit, field, row: r.row_number || &#x27;&#x27; });
+}
+stale.sort((a, b) =&gt; b.over - a.over || b.days - a.days);
+
+const shown = stale.slice(0, MAX_ROWS);
+const rows = shown.map((x) =&gt; `&lt;tr&gt;&lt;td&gt;${esc(x.who)}&lt;/td&gt;&lt;td&gt;${esc(x.status)}&lt;/td&gt;&lt;td style=&quot;text-align:right&quot;&gt;${x.days}&lt;/td&gt;&lt;td&gt;${esc(x.email)}${x.email &amp;&amp; x.phone ? &#x27;&lt;br&gt;&#x27; : &#x27;&#x27;}${esc(x.phone)}&lt;/td&gt;&lt;td&gt;${esc(x.row)}&lt;/td&gt;&lt;/tr&gt;`).join(&#x27;&#x27;);
+const more = stale.length &gt; MAX_ROWS ? `&lt;p&gt;+ ${stale.length - MAX_ROWS} more in the sheet.&lt;/p&gt;` : &#x27;&#x27;;
+const missing = noDate.length ? `&lt;p&gt;${noDate.length} open lead(s) have no usable date: ${noDate.slice(0, 10).map((x) =&gt; esc(x.who)).join(&#x27;, &#x27;)}${noDate.length &gt; 10 ? &#x27;...&#x27; : &#x27;&#x27;}&lt;/p&gt;` : &#x27;&#x27;;
+const link = /^https:\/\//.test(SHEET_URL) ? `&lt;p&gt;&lt;a href=&quot;${esc(SHEET_URL)}&quot;&gt;Open the sheet&lt;/a&gt;&lt;/p&gt;` : &#x27;&#x27;;
+const html = `&lt;p&gt;${stale.length} of ${open} open lead(s) waiting too long.&lt;/p&gt;` +
+  (rows ? `&lt;table border=&quot;1&quot; cellpadding=&quot;6&quot; style=&quot;border-collapse:collapse&quot;&gt;&lt;tr&gt;&lt;th&gt;Lead&lt;/th&gt;&lt;th&gt;Status&lt;/th&gt;&lt;th&gt;Days&lt;/th&gt;&lt;th&gt;Contact&lt;/th&gt;&lt;th&gt;Row&lt;/th&gt;&lt;/tr&gt;${rows}&lt;/table&gt;` : &#x27;&#x27;) +
+  more + missing + link;
+const text = stale.slice(0, MAX_ROWS).map((x) =&gt; `- ${x.who} (${x.status}, ${x.days} d)`).join(&#x27;\n&#x27;);
+
+return [{ json: { staleCount: stale.length, openCount: open, noDateCount: noDate.length,
+  subject: `${stale.length} lead(s) waiting too long`, html, text, stale } }];</code></pre>
+<h2>Réglages</h2><ul><li><code>MAX_DAYS</code> : nombre de jours qu'un prospect peut rester dans chaque statut avant d'apparaître. Par défaut 1 jour pour <code>nouveau</code>, 3 pour <code>contacte</code>, 5 pour <code>relance</code>, 7 pour <code>devis</code>, avec aussi les noms anglais (<code>new</code>, <code>contacted</code>, <code>follow-up</code>, <code>quoted</code>). Tout autre statut ouvert utilise <code>DEFAULT_DAYS</code>.</li><li><code>CLOSED</code> : statuts jamais listés (gagne, perdu, client, spam, bounced, unsubscribed...). Majuscules et accents sont ignorés : <code>Perdu</code>, <code>perdu</code> et <code>gagné</code> = <code>gagne</code>. Un statut vide compte comme <code>new</code>.</li><li><code>MAX_ROWS</code> : l'e-mail montre les 50 prospects les plus en retard et indique combien il en reste.</li><li><code>SHEET_URL</code> : collez le lien de votre feuille pour avoir un lien « Open the sheet » (https uniquement). Les textes de l'e-mail sont en anglais, traduisez-les dans le code si besoin.</li></ul>
+<p>Les prospects dont la date manque, est impossible (<code>31/02/2026</code>, « la semaine dernière ») ou dans le futur ne sont pas cachés : l'e-mail les liste sur une ligne à part pour que vous corrigiez la ligne. Les dates américaines comme <code>12/13/2026</code> sont refusées plutôt que devinées. Tout le texte venant de la feuille est échappé avant d'entrer dans l'e-mail HTML.</p>
+<p>Testé dans Node sur 10 vérifications : seuils par statut, statuts en français, statuts fermés ignorés, dates ISO, françaises et numéros de série, dates manquantes et invalides, date future, HTML dans un nom, prospect avec téléphone seul, 60 prospects en retard limités à 50, <code>updatedAt</code> prioritaire sur <code>createdAt</code>, feuille vide. Le code ci-dessus est le fichier testé. Pas encore exécuté sur une instance n8n réelle.</p>
+<h2>Pour que ça marche</h2><ul><li>Le récapitulatif ne vaut que par la colonne de date. Mettez à jour <code>updatedAt</code> à chaque appel, devis ou réponse ; si vos workflows écrivent déjà dans la feuille, remplissez-la avec <code>{{ $now.toISO() }}</code>.</li><li>Pour les prospects qui attendent une réponse en minutes et non en jours, utilisez l'<a href="alerte-prospect-sans-reponse-15-minutes-n8n.html">alerte prospect sans réponse après 15 minutes</a> et gardez ce récapitulatif pour les étapes plus lentes.</li><li>Pour la vue d'ensemble chaque semaine, ajoutez le <a href="rapport-hebdomadaire-prospects-email-n8n.html">rapport hebdomadaire des prospects</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
