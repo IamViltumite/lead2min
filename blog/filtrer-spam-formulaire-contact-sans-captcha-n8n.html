@@ -1,0 +1,77 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filtrer le spam d&#x27;un formulaire de contact sans captcha avec n8n (liens, offres SEO, alphabets étrangers)</title><meta name="description" content="Attrapez le spam que les captchas laissent passer : un nœud Code n8n testé note chaque envoi (liens, phrases SEO et crypto, alphabets inattendus, noms aléatoires) puis l&#x27;aiguille vers ok, à vérifier ou un onglet Spam. Gratuit, sans API."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/filtrer-spam-formulaire-contact-sans-captcha-n8n.html">
+<meta property="og:title" content="Filtrer le spam d&#x27;un formulaire de contact sans captcha avec n8n (liens, offres SEO, alphabets étrangers)"><meta property="og:description" content="Attrapez le spam que les captchas laissent passer : un nœud Code n8n testé note chaque envoi (liens, phrases SEO et crypto, alphabets inattendus, noms aléatoires) puis l&#x27;aiguille vers ok, à vérifier ou un onglet Spam. Gratuit, sans API."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Filtrer le spam d'un formulaire de contact sans captcha avec n8n (liens, offres SEO, alphabets \u00e9trangers)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Filtrer le spam d&#x27;un formulaire de contact sans captcha avec n8n (liens, offres SEO, alphabets étrangers)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Un captcha arrête la plupart des robots, mais une partie du spam est tapée par des personnes payées pour ça, et certains formulaires ne peuvent pas afficher de captcha (webhook d'un outil de formulaire, e-mail de notification, prospect Facebook). Ce spam arrive quand même dans votre feuille, déclenche votre réponse automatique et alerte votre équipe. On peut en attraper l'essentiel en lisant le contenu : messages bourrés de liens, offres de référencement ou de crypto, texte dans un alphabet que vos clients n'utilisent jamais, noms au hasard. Ce guide le fait avec un seul nœud Code n8n testé, gratuit et sans API externe.</p>
+<h2>Le principe</h2><ol><li>Votre formulaire envoie vers un <strong>Webhook</strong> n8n (ou tout déclencheur qui fournit <code>name</code>, <code>email</code>, <code>message</code>).</li><li>Un nœud <strong>Code</strong> donne à chaque envoi un <code>spamScore</code>, un verdict (<code>ok</code>, <code>review</code> ou <code>spam</code>) et les raisons en clair.</li><li>Un nœud <strong>Switch</strong> aiguille : <code>ok</code> suit votre flux normal, <code>review</code> est enregistré et signalé mais ne reçoit pas de réponse automatique, <code>spam</code> part dans un onglet <em>Spam</em> à part.</li></ol>
+<h2>Le nœud Code</h2><p>Mode <em>Run Once for All Items</em>, juste après le déclencheur. Il lit les champs dans <code>body</code> quand le Webhook les y place. Adaptez la liste de phrases et les alphabets autorisés à votre activité :</p>
+<pre><code>// Code node (Run Once for All Items): score contact-form spam from the content itself (no captcha, no API)
+const MAX_LINKS = 1;                 // more links than this in the message = suspicious
+const ALLOWED_SCRIPTS = [&#x27;Latin&#x27;, &#x27;Arabic&#x27;]; // alphabets your real customers write in
+const PHRASES = [                    // lower-case; edit for your trade
+  &#x27;seo&#x27;, &#x27;backlink&#x27;, &#x27;first page of google&#x27;, &#x27;rank your website&#x27;, &#x27;guest post&#x27;, &#x27;web design services&#x27;,
+  &#x27;increase your traffic&#x27;, &#x27;i noticed your website&#x27;, &#x27;crypto&#x27;, &#x27;bitcoin&#x27;, &#x27;forex&#x27;, &#x27;casino&#x27;, &#x27;loan offer&#x27;,
+  &#x27;lead generation services&#x27;, &#x27;virtual assistant services&#x27;, &#x27;unsubscribe from our list&#x27;,
+  &#x27;référencement&#x27;, &#x27;premiere page de google&#x27;, &#x27;première page de google&#x27;,
+];
+const SPAM_AT = 5, REVIEW_AT = 2;    // score thresholds
+
+const scriptOf = ch =&gt; {
+  for (const s of [&#x27;Latin&#x27;, &#x27;Arabic&#x27;, &#x27;Cyrillic&#x27;, &#x27;Han&#x27;, &#x27;Hiragana&#x27;, &#x27;Katakana&#x27;, &#x27;Hangul&#x27;, &#x27;Greek&#x27;, &#x27;Hebrew&#x27;, &#x27;Thai&#x27;, &#x27;Devanagari&#x27;])
+    if (new RegExp(`\\p{Script=${s}}`, &#x27;u&#x27;).test(ch)) return s;
+  return null;
+};
+const str = v =&gt; String(v ?? &#x27;&#x27;).trim();
+const linkRe = /(https?:\/\/|www\.)[^\s&lt;&gt;&quot;&#x27;]+|\[url=|&lt;a\s+href/gi;
+
+return $input.all().map(item =&gt; {
+  const d = item.json.body &amp;&amp; typeof item.json.body === &#x27;object&#x27; ? item.json.body : item.json;
+  const name = str(d.name ?? d.nom ?? d.fullName);
+  const email = str(d.email).toLowerCase();
+  const msg = str(d.message ?? d.msg ?? d.comments ?? d.details);
+  const reasons = [];
+  let score = 0;
+  const add = (pts, why) =&gt; { score += pts; reasons.push(why); };
+
+  const links = (msg.match(linkRe) || []).length;
+  if (links &gt; MAX_LINKS) add(links &gt;= 3 ? 4 : 2, `${links} links in message`);
+  if (/\[url=|&lt;a\s+href/i.test(msg)) add(3, &#x27;HTML/BBCode link&#x27;);
+  if (/(https?:\/\/|www\.|\.(com|net|ru|xyz|top)\b)/i.test(name)) add(4, &#x27;link in name&#x27;);
+
+  const low = msg.toLowerCase();
+  const hits = PHRASES.filter(p =&gt; new RegExp(`(^|[^\\p{L}])${p.replace(/[.*+?^${}()|[\]\\]/g, &#x27;\\$&amp;&#x27;)}([^\\p{L}]|$)`, &#x27;u&#x27;).test(low));
+  if (hits.length) add(Math.min(hits.length * 2, 4), `spam phrases: ${hits.slice(0, 3).join(&#x27;, &#x27;)}`);
+
+  const letters = [...(name + &#x27; &#x27; + msg)].filter(c =&gt; /\p{L}/u.test(c));
+  if (letters.length &gt;= 10) {
+    const foreign = letters.filter(c =&gt; { const s = scriptOf(c); return s &amp;&amp; !ALLOWED_SCRIPTS.includes(s); }).length;
+    if (foreign / letters.length &gt; 0.3) add(3, &#x27;mostly in an unexpected alphabet&#x27;);
+  }
+
+  if (name &amp;&amp; /^[A-Za-z]{6,}$/.test(name) &amp;&amp; /[a-z][A-Z].*[a-z][A-Z]/.test(name)) add(3, &#x27;random-looking name&#x27;);
+  if (name &amp;&amp; msg &amp;&amp; name.toLowerCase() === low) add(2, &#x27;name equals message&#x27;);
+  const caps = msg.replace(/[^A-Za-z]/g, &#x27;&#x27;);
+  if (caps.length &gt;= 20 &amp;&amp; caps === caps.toUpperCase()) add(1, &#x27;all capitals&#x27;);
+  if (msg.length &gt; 0 &amp;&amp; msg.length &lt; 4) add(1, &#x27;message too short&#x27;);
+  if (!msg) add(1, &#x27;empty message&#x27;);
+  if (email &amp;&amp; !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) add(2, &#x27;invalid email&#x27;);
+
+  const verdict = score &gt;= SPAM_AT ? &#x27;spam&#x27; : score &gt;= REVIEW_AT ? &#x27;review&#x27; : &#x27;ok&#x27;;
+  return { json: { ...item.json, spamScore: score, spamVerdict: verdict, spamReasons: reasons.join(&#x27;; &#x27;) } };
+});</code></pre>
+<p>Ce que cherche chaque règle :</p><ul><li><strong>Liens</strong> : plus d'un lien dans le message ajoute des points, trois ou plus encore davantage ; un lien BBCode <code>[url=]</code> ou HTML est un signe fort de robot, tout comme un lien dans le champ nom.</li><li><strong>Phrases</strong> : les offres classiques comme « première page de Google », « référencement », « backlink », « I noticed your website », crypto et prêts, en français et en anglais. Mots entiers uniquement : « Séoul » ou « Seoul » ne déclenche jamais « seo ».</li><li><strong>Alphabet</strong> : si plus de 30 % des lettres sont dans une écriture absente de <code>ALLOWED_SCRIPTS</code> (latin et arabe par défaut), le message prend des points. Ajoutez <code>Cyrillic</code> ou <code>Han</code> si vous avez vraiment ces clients.</li><li><strong>Forme</strong> : noms aléatoires en casse mélangée comme <code>aBcDeFgHiJ</code>, nom identique au message, message en majuscules, message vide ou d'un mot, e-mail invalide.</li></ul>
+<p>Les points s'additionnent : 5 ou plus donne <code>spam</code>, de 2 à 4 donne <code>review</code>. Un seul signe faible (un lien, un message court) ne classe jamais un vrai prospect en spam. Testé dans Node sur 11 envois : le français, l'anglais et la darija en alphabet arabe passent, une offre SEO avec trois liens et un message BBCode sont classés spam, un lien dans le nom, un texte cyrillique, des phrases de référencement en français et un e-mail invalide vont en vérification, et « Seoul » ne déclenche pas la règle « seo ». Pas encore exécuté sur une instance n8n réelle.</p>
+<h2>Aiguiller le résultat</h2><ol><li><strong>Switch</strong> sur <code>{{ $json.spamVerdict }}</code>, trois sorties.</li><li><code>ok</code> : votre flux habituel (<a href="google-sheets-crm-prospects-n8n.html">enregistrement dans la feuille</a>, réponse automatique, <a href="alerte-slack-nouveau-prospect-n8n.html">alerte équipe</a>).</li><li><code>review</code> : ajout dans la même feuille avec <code>status</code> = <code>à vérifier</code> et la colonne <code>spamReasons</code>, sans réponse automatique. Quelqu'un y jette un œil une fois par jour.</li><li><code>spam</code> : ajout dans un onglet <em>Spam</em> uniquement. Ne supprimez rien : si un vrai client y tombe, vous pouvez encore lui répondre. Parcourez l'onglet chaque semaine et ajustez les phrases.</li></ol>
+<h2>Combiner avec les autres protections</h2><ul><li>Arrêtez les robots avant n8n avec <a href="verifier-cloudflare-turnstile-formulaire-n8n.html">Cloudflare Turnstile</a> ou un <a href="verifier-score-recaptcha-v3-formulaire-n8n.html">score reCAPTCHA v3</a>, plus un champ piège et la vérification d'origine décrits dans <a href="securiser-webhook-formulaire-n8n.html">sécuriser le webhook de votre formulaire</a>.</li><li>Placez le filtre de contenu après eux, pour ce qui passe quand même et pour les sources sans captcha possible.</li><li>Lancez la <a href="verifier-email-prospect-fautes-frappe-n8n.html">vérification des fautes de frappe dans l'e-mail</a> sur la branche <code>ok</code> pour que les vrais prospects avec une adresse mal tapée reçoivent quand même votre réponse.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
