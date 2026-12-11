@@ -1,0 +1,104 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quelles sources de prospects signent vraiment ? Rapport mensuel gagnés/perdus et motifs de perte (Google Sheets + n8n)</title><meta name="description" content="Prospects gagnés, perdus et ouverts, taux de transformation et montant par source, motifs de perte classés, envoyés chaque mois depuis votre feuille. Un nœud Code testé, gratuit."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/rapport-prospects-gagnes-perdus-source-motifs-n8n.html">
+<meta property="og:title" content="Quelles sources de prospects signent vraiment ? Rapport mensuel gagnés/perdus et motifs de perte (Google Sheets + n8n)"><meta property="og:description" content="Prospects gagnés, perdus et ouverts, taux de transformation et montant par source, motifs de perte classés, envoyés chaque mois depuis votre feuille. Un nœud Code testé, gratuit."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Quelles sources de prospects signent vraiment ? Rapport mensuel gagn\u00e9s/perdus et motifs de perte (Google Sheets + n8n)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Quelles sources de prospects signent vraiment ? Rapport mensuel gagnés/perdus et motifs de perte (Google Sheets + n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Savoir d'où viennent vos prospects est la première étape. Savoir quelles sources deviennent des clients, et pourquoi les autres disent non, c'est ce qui vous dit où mettre votre temps. Ce guide lit votre feuille de prospects une fois par mois et vous envoie un court rapport : prospects gagnés, perdus et encore ouverts, taux de transformation par source, montant gagné par source, et les motifs de perte classés. Un seul nœud Code testé, aucun CRM payant.</p>
+<h2>Ce que la feuille doit contenir</h2><p>Les noms de colonnes sont lus sans majuscules, espaces ni accents ; les noms anglais marchent aussi.</p><ul><li><code>Date demande</code> (ou <code>Reçu le</code>, <code>date</code>) : l'arrivée du prospect. Le rapport compte les prospects <em>reçus</em> dans la période : un prospect arrivé en mars et signé en mai compte pour mars.</li><li><code>Statut</code> (ou <code>Étape</code>) : un statut qui contient gagné, signé, client ou converti compte comme gagné ; perdu, refusé, abandonné ou sans suite compte comme perdu ; tout le reste est encore ouvert.</li><li><code>Source</code> (ou <code>Canal</code>, <code>Origine</code>, <code>utm_source</code>) : d'où vient le prospect. Le <a href="suivre-source-prospects-utm-google-sheets-n8n.html">guide de suivi des sources UTM</a> la remplit tout seul.</li><li><code>Motif perte</code> (ou <code>Raison</code>) : une raison courte quand vous classez un prospect perdu. Gardez une liste fixe (prix, délai, concurrent choisi, pas de réponse, hors zone) pour que les totaux aient un sens.</li><li>En option <code>Montant</code> (ou <code>Valeur</code>) : le montant des affaires gagnées. <code>1 200,50 €</code> et <code>1.200,50</code> sont lus.</li></ul>
+<h2>Le workflow</h2><ol><li><strong>Schedule Trigger</strong>, le 1er de chaque mois à 8 h.</li><li><strong>Google Sheets</strong>, <em>Get Row(s)</em> sur l'onglet des prospects.</li><li>Nœud <strong>Code</strong>, mode <em>Run Once for All Items</em>, avec le code ci-dessous.</li><li><strong>Gmail</strong> ou <strong>Send Email</strong> vers vous-même : Objet <code>{{ $json.subject }}</code>, HTML <code>{{ $json.html }}</code>.</li></ol>
+<pre><code>// Win/loss report: of the leads received in the last DAYS days, how many were won or lost,
+// per source, and why were they lost? Mode: Run Once for All Items. Input: every row of the leads sheet.
+const DAYS = 90;                   // leads received in this period are counted
+const TIME_ZONE = &#x27;Europe/Paris&#x27;;  // time zone of dates typed without zone
+const FEW = 10;                    // fewer decided leads than this: rate marked &quot;few&quot;
+const WON = [&#x27;won&#x27;, &#x27;win&#x27;, &#x27;client&#x27;, &#x27;customer&#x27;, &#x27;signed&#x27;, &#x27;gagne&#x27;, &#x27;signe&#x27;, &#x27;converti&#x27;];
+const LOST = [&#x27;lost&#x27;, &#x27;lose&#x27;, &#x27;dead&#x27;, &#x27;closedlost&#x27;, &#x27;perdu&#x27;, &#x27;refuse&#x27;, &#x27;abandonne&#x27;, &#x27;sanssuite&#x27;];
+const RECEIVED = [&#x27;receivedat&#x27;, &#x27;createdat&#x27;, &#x27;date&#x27;, &#x27;timestamp&#x27;, &#x27;recule&#x27;, &#x27;datedemande&#x27;];
+const STATUS = [&#x27;status&#x27;, &#x27;stage&#x27;, &#x27;statut&#x27;, &#x27;etape&#x27;];
+const SOURCE = [&#x27;source&#x27;, &#x27;leadchannel&#x27;, &#x27;channel&#x27;, &#x27;utmsource&#x27;, &#x27;canal&#x27;, &#x27;origine&#x27;];
+const REASON = [&#x27;lostreason&#x27;, &#x27;reason&#x27;, &#x27;motifperte&#x27;, &#x27;motif&#x27;, &#x27;raison&#x27;, &#x27;raisonperte&#x27;];
+const VALUE = [&#x27;wonvalue&#x27;, &#x27;value&#x27;, &#x27;amount&#x27;, &#x27;dealvalue&#x27;, &#x27;montant&#x27;, &#x27;valeur&#x27;];
+
+const key = (s) =&gt; String(s).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase().replace(/[^a-z0-9]/g, &#x27;&#x27;);
+const esc = (s) =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, (c) =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c]));
+const fmt = new Intl.DateTimeFormat(&#x27;en-CA&#x27;, { timeZone: TIME_ZONE, hourCycle: &#x27;h23&#x27;, year: &#x27;numeric&#x27;, month: &#x27;2-digit&#x27;, day: &#x27;2-digit&#x27;, hour: &#x27;2-digit&#x27;, minute: &#x27;2-digit&#x27;, second: &#x27;2-digit&#x27; });
+const local = (ms) =&gt; { const p = {}; for (const x of fmt.formatToParts(new Date(ms))) p[x.type] = x.value; return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+function parse(v) {
+  if (v == null || v === &#x27;&#x27;) return null;
+  const s = String(v).trim();
+  if (typeof v === &#x27;number&#x27; || /^\d{5}(\.\d+)?$/.test(s)) { const n = Number(v); return n &gt; 20000 &amp;&amp; n &lt; 80000 ? Math.round((n - 25569) * 86400000) : null; }
+  let m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})(?:[ T,]+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?$/);
+  if (m) { const t = Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); const d = new Date(t); return d.getUTCDate() === +m[1] &amp;&amp; d.getUTCMonth() === +m[2] - 1 ? t : null; }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?(Z|[+-]\d{2}:?\d{2})?$/);
+  if (!m) return null;
+  if (m[7]) { const t = Date.parse(s.replace(&#x27; &#x27;, &#x27;T&#x27;)); return isNaN(t) ? null : local(t); }
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); const d = new Date(t);
+  return d.getUTCDate() === +m[3] &amp;&amp; d.getUTCMonth() === +m[2] - 1 ? t : null;
+}
+const pick = (row, names) =&gt; { for (const n of names) if (row[n] != null &amp;&amp; String(row[n]).trim() !== &#x27;&#x27;) return row[n]; return null; };
+// &quot;1 200,50 €&quot;, &quot;1,200.50&quot;, &quot;1200&quot; -&gt; number; anything else -&gt; null
+function money(v) {
+  if (v == null || v === &#x27;&#x27;) return null;
+  if (typeof v === &#x27;number&#x27;) return isFinite(v) ? v : null;
+  let s = String(v).replace(/[^\d.,-]/g, &#x27;&#x27;);
+  if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, &#x27;&#x27;).replace(&#x27;,&#x27;, &#x27;.&#x27;); else s = s.replace(/,/g, &#x27;&#x27;);
+  const n = Number(s); return s &amp;&amp; isFinite(n) ? n : null;
+}
+const label = (v) =&gt; String(v).replace(/\s+/g, &#x27; &#x27;).trim().slice(0, 60);
+const pct = (a, b) =&gt; (b ? Math.round((100 * a) / b) : 0);
+
+const now = local(Date.now());
+const from = now - DAYS * 86400000;
+const src = {}, reasons = {}, bad = [];
+let leads = 0, won = 0, lost = 0, open = 0, wonValue = 0, noReason = 0;
+for (const { json } of $input.all()) {
+  const r = {}; for (const k of Object.keys(json)) r[key(k)] = json[k];
+  const who = label(r.name || r.nom || r.email || r.courriel || (&#x27;row &#x27; + (r.rownumber || &#x27;?&#x27;)));
+  const rawDate = pick(r, RECEIVED), recv = parse(rawDate);
+  if (recv == null) { if (rawDate != null) bad.push(who); continue; }
+  if (recv &lt; from || recv &gt; now + 86400000) continue;
+  const st = key(pick(r, STATUS) || &#x27;&#x27;);
+  const kind = WON.some((w) =&gt; st.includes(w)) ? &#x27;won&#x27; : LOST.some((w) =&gt; st.includes(w)) ? &#x27;lost&#x27; : &#x27;open&#x27;;
+  const sName = label(pick(r, SOURCE) || &#x27;(unknown)&#x27;).toLowerCase();
+  const s = src[sName] || (src[sName] = { leads: 0, won: 0, lost: 0, open: 0, value: 0 });
+  leads++; s.leads++; s[kind]++;
+  if (kind === &#x27;won&#x27;) { won++; const v = money(pick(r, VALUE)); if (v != null &amp;&amp; v &gt; 0) { s.value += v; wonValue += v; } }
+  else if (kind === &#x27;lost&#x27;) {
+    lost++;
+    const raw = pick(r, REASON);
+    const rk = raw == null ? &#x27;(no reason given)&#x27; : label(raw).toLowerCase();
+    if (raw == null) noReason++;
+    reasons[rk] = (reasons[rk] || 0) + 1;
+  } else open++;
+}
+
+const rate = (w, l) =&gt; (w + l ? `${pct(w, w + l)}%${w + l &lt; FEW ? &#x27; (few)&#x27; : &#x27;&#x27;}` : &#x27;-&#x27;);
+const n0 = (x) =&gt; Math.round(x).toLocaleString(&#x27;en-US&#x27;);
+const srcList = Object.keys(src).sort((a, b) =&gt; src[b].leads - src[a].leads || a.localeCompare(b));
+const reasonList = Object.keys(reasons).sort((a, b) =&gt; reasons[b] - reasons[a] || a.localeCompare(b));
+const td = (x) =&gt; `&lt;td style=&quot;text-align:right&quot;&gt;${x}&lt;/td&gt;`;
+const html = `&lt;p&gt;${leads} lead(s) received in the last ${DAYS} days: ${won} won, ${lost} lost, ${open} still open. Win rate on decided leads: &lt;b&gt;${rate(won, lost)}&lt;/b&gt;${wonValue ? `, won value ${n0(wonValue)}` : &#x27;&#x27;}.&lt;/p&gt;` +
+  (srcList.length ? `&lt;table border=&quot;1&quot; cellpadding=&quot;6&quot; style=&quot;border-collapse:collapse&quot;&gt;&lt;tr&gt;&lt;th&gt;Source&lt;/th&gt;&lt;th&gt;Leads&lt;/th&gt;&lt;th&gt;Won&lt;/th&gt;&lt;th&gt;Lost&lt;/th&gt;&lt;th&gt;Open&lt;/th&gt;&lt;th&gt;Win rate&lt;/th&gt;&lt;th&gt;Won value&lt;/th&gt;&lt;/tr&gt;` +
+    srcList.map((k) =&gt; { const s = src[k]; return `&lt;tr&gt;&lt;td&gt;${esc(k)}&lt;/td&gt;${td(s.leads)}${td(s.won)}${td(s.lost)}${td(s.open)}${td(rate(s.won, s.lost))}${td(s.value ? n0(s.value) : &#x27;-&#x27;)}&lt;/tr&gt;`; }).join(&#x27;&#x27;) + &#x27;&lt;/table&gt;&#x27; : &#x27;&#x27;) +
+  (reasonList.length ? `&lt;p&gt;Why leads were lost:&lt;/p&gt;&lt;ul&gt;${reasonList.map((k) =&gt; `&lt;li&gt;${esc(k)}: ${reasons[k]} (${pct(reasons[k], lost)}%)&lt;/li&gt;`).join(&#x27;&#x27;)}&lt;/ul&gt;` : &#x27;&#x27;) +
+  (noReason ? `&lt;p&gt;${noReason} lost lead(s) have no reason written. Add a lostReason column and fill it when you close a lead.&lt;/p&gt;` : &#x27;&#x27;) +
+  (bad.length ? `&lt;p&gt;${bad.length} row(s) with an unreadable date: ${bad.slice(0, 10).map(esc).join(&#x27;, &#x27;)}&lt;/p&gt;` : &#x27;&#x27;);
+
+return [{ json: { leads, won, lost, open, winRate: won + lost ? pct(won, won + lost) : null, wonValue, badRows: bad.length,
+  sources: Object.fromEntries(srcList.map((k) =&gt; [k, src[k]])), lostReasons: Object.fromEntries(reasonList.map((k) =&gt; [k, reasons[k]])),
+  subject: `Win/loss, last ${DAYS} days: ${won} won, ${lost} lost, win rate ${rate(won, lost)}`, html } }];</code></pre>
+<h2>Comment le lire</h2><ul><li><strong>Win rate</strong> (taux de transformation) = gagnés divisés par gagnés plus perdus. Les prospects ouverts sont exclus : ils n'ont pas encore décidé, et les compter comme perdus noircirait un mois chargé.</li><li><strong>(few)</strong> à côté d'un taux signifie moins de 10 prospects décidés pour cette source. Deux gains sur trois ne font pas une tendance : attendez plus de données avant de déplacer du budget ou du temps.</li><li><strong>Les motifs de perte</strong> sont regroupés tels que saisis, sans tenir compte des majuscules. Si « prix » arrive en tête partout, regardez votre offre ; s'il arrive en tête pour une seule source, cette source vous envoie le mauvais public.</li><li>Les prospects perdus sans motif sont comptés et signalés : vous voyez la part que vous devinez.</li><li>Les lignes avec une date illisible ou impossible (31/02) sont listées, pas ignorées en silence.</li></ul>
+<p>Testé sous Node sur 12 vérifications : noms de colonnes et statuts français avec accents et anglais, détection gagné / perdu / ouvert y compris « closed won » et « closed lost », sources fusionnées sans majuscules, montants aux formats européen et américain, dates Sheets, filtre de période, dates invalides, motifs manquants, marqueur « few » et échappement HTML. Le code ci-dessus est le fichier testé. Le texte du rapport est en anglais : traduisez les phrases dans le code si besoin. Pas encore exécuté sur une instance n8n réelle.</p>
+<h2>Bon à savoir</h2><ul><li><code>DAYS</code> vaut 90 par défaut car beaucoup de prospects mettent des semaines à décider. Sur 30 jours, la plupart apparaîtraient encore ouverts.</li><li>Les mots de statut sont cherchés dans la cellule : « Gagné - payé » compte comme gagné.</li><li>Les montants sont additionnés tels quels, dans la devise de votre feuille. Ne mélangez pas les devises dans une même colonne.</li></ul>
+<h2>À lire aussi</h2><ul><li>Remplir la colonne source : <a href="suivre-source-prospects-utm-google-sheets-n8n.html">suivre la source des prospects avec les UTM</a>.</li><li>Votre vitesse de réponse : <a href="delai-reponse-prospects-rapport-google-sheets-n8n.html">rapport hebdomadaire du délai de réponse</a>.</li><li>Qui rappeler en premier : <a href="score-prospect-0-100-explique-n8n.html">score de prospect 0-100 expliqué</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
