@@ -1,0 +1,106 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mesurer votre délai de réponse aux prospects : rapport hebdomadaire (Google Sheets + n8n)</title><meta name="description" content="Délai médian de première réponse, part répondue en 5 min et en 1 h, prospects en attente et chiffres par commercial, envoyés chaque lundi depuis votre feuille. Un nœud Code testé, gratuit."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/delai-reponse-prospects-rapport-google-sheets-n8n.html">
+<meta property="og:title" content="Mesurer votre délai de réponse aux prospects : rapport hebdomadaire (Google Sheets + n8n)"><meta property="og:description" content="Délai médian de première réponse, part répondue en 5 min et en 1 h, prospects en attente et chiffres par commercial, envoyés chaque lundi depuis votre feuille. Un nœud Code testé, gratuit."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Mesurer votre d\u00e9lai de r\u00e9ponse aux prospects : rapport hebdomadaire (Google Sheets + n8n)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Mesurer votre délai de réponse aux prospects : rapport hebdomadaire (Google Sheets + n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Tout le monde sait qu'il faut répondre vite à un nouveau prospect. Très peu de petites entreprises savent à quelle vitesse elles répondent vraiment. Ce guide lit votre feuille de prospects une fois par semaine et vous envoie un court rapport : délai médian de première réponse, part des prospects qui ont eu une réponse en 5 minutes et en une heure, qui attend encore, les réponses les plus lentes, et les mêmes chiffres par personne si les prospects sont attribués. Un seul nœud Code testé, aucun outil payant.</p>
+<h2>Ce que la feuille doit contenir</h2><p>Deux colonnes de date par prospect (majuscules, espaces et accents sans importance ; les noms anglais marchent aussi) :</p><ul><li><code>Reçu le</code> (ou <code>Date demande</code>, <code>date</code>, <code>timestamp</code>) : l'arrivée du prospect. Votre workflow de formulaire l'écrit sans doute déjà.</li><li><code>Première réponse</code> (ou <code>Répondu le</code>, <code>firstReplyAt</code>) : la première réponse, par e-mail, téléphone ou message. À remplir à la main, ou par votre workflow de réponse avec <code>{{ $now.toISO() }}</code> au moment du premier envoi.</li><li>En option <code>Commercial</code> (ou <code>Responsable</code>, <code>assignedTo</code>) pour les chiffres par personne, et <code>Nom</code> ou <code>Courriel</code> pour nommer les prospects dans le rapport.</li></ul><p>Les dates peuvent être au format <code>10/12/2026 14h05</code>, <code>10/12/2026 14:05</code>, ISO (<code>2026-12-10 14:05</code>, avec ou sans fuseau) ou des dates Sheets normales.</p>
+<h2>Le workflow</h2><ol><li><strong>Schedule Trigger</strong>, chaque lundi à 8 h.</li><li><strong>Google Sheets</strong>, <em>Get Row(s)</em> sur l'onglet des prospects.</li><li>Nœud <strong>Code</strong>, mode <em>Run Once for All Items</em>, avec le code ci-dessous.</li><li><strong>Gmail</strong> ou <strong>Send Email</strong> vers vous-même : Objet <code>{{ $json.subject }}</code>, HTML <code>{{ $json.html }}</code>.</li></ol>
+<pre><code>// Speed-to-lead report: how fast did we answer the leads of the last DAYS days?
+// Mode: Run Once for All Items. Input: every row of the leads sheet.
+const DAYS = 7;                    // period covered by the report
+const TIME_ZONE = &#x27;Europe/Paris&#x27;;  // time zone of dates typed without zone
+const TARGETS = [5, 60];           // &quot;answered within N minutes&quot; shares
+const SLOWEST = 5;                 // slowest leads listed by name
+const RECEIVED = [&#x27;receivedat&#x27;, &#x27;createdat&#x27;, &#x27;date&#x27;, &#x27;timestamp&#x27;, &#x27;recule&#x27;, &#x27;datedemande&#x27;];
+const REPLIED = [&#x27;firstreplyat&#x27;, &#x27;repliedat&#x27;, &#x27;firstcontact&#x27;, &#x27;firstcontactat&#x27;, &#x27;premierereponse&#x27;, &#x27;repondule&#x27;];
+const REP = [&#x27;assignedto&#x27;, &#x27;rep&#x27;, &#x27;owner&#x27;, &#x27;commercial&#x27;, &#x27;responsable&#x27;];
+
+const key = (s) =&gt; String(s).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase().replace(/[^a-z0-9]/g, &#x27;&#x27;);
+const esc = (s) =&gt; String(s == null ? &#x27;&#x27; : s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, (c) =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c]));
+const fmt = new Intl.DateTimeFormat(&#x27;en-CA&#x27;, { timeZone: TIME_ZONE, hourCycle: &#x27;h23&#x27;, year: &#x27;numeric&#x27;, month: &#x27;2-digit&#x27;, day: &#x27;2-digit&#x27;, hour: &#x27;2-digit&#x27;, minute: &#x27;2-digit&#x27;, second: &#x27;2-digit&#x27; });
+const local = (ms) =&gt; { const p = {}; for (const x of fmt.formatToParts(new Date(ms))) p[x.type] = x.value; return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+
+// All times become &quot;local wall clock read as UTC&quot; so they can be subtracted.
+function parse(v) {
+  if (v == null || v === &#x27;&#x27;) return null;
+  const s = String(v).trim();
+  if (typeof v === &#x27;number&#x27; || /^\d{5}(\.\d+)?$/.test(s)) {           // Google Sheets serial
+    const n = Number(v); return n &gt; 20000 &amp;&amp; n &lt; 80000 ? Math.round((n - 25569) * 86400000) : null;
+  }
+  let m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})(?:[ T,]+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?$/);
+  if (m) {                                                              // dd/mm/yyyy [hh:mm[:ss]]
+    const t = Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    const d = new Date(t);
+    return d.getUTCDate() === +m[1] &amp;&amp; d.getUTCMonth() === +m[2] - 1 &amp;&amp; +(m[4] || 0) &lt; 24 ? t : null;
+  }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?(Z|[+-]\d{2}:?\d{2})?$/);
+  if (!m) return null;
+  if (m[7]) { const t = Date.parse(s.replace(&#x27; &#x27;, &#x27;T&#x27;)); return isNaN(t) ? null : local(t); }
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  const d = new Date(t);
+  return d.getUTCDate() === +m[3] &amp;&amp; d.getUTCMonth() === +m[2] - 1 ? t : null;
+}
+const pick = (row, names) =&gt; { for (const n of names) if (row[n] != null &amp;&amp; String(row[n]).trim() !== &#x27;&#x27;) return row[n]; return null; };
+const pct = (a, b) =&gt; (b ? Math.round((100 * a) / b) : 0);
+const quant = (arr, q) =&gt; { if (!arr.length) return null; const s = [...arr].sort((a, b) =&gt; a - b); return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)]; };
+const human = (min) =&gt; (min == null ? &#x27;-&#x27; : min &lt; 60 ? `${min} min` : min &lt; 1440 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, &#x27;0&#x27;)}` : `${Math.floor(min / 1440)} d ${Math.floor((min % 1440) / 60)} h`);
+
+const now = local(Date.now());
+const from = now - DAYS * 86400000;
+const answered = [], waiting = [], bad = [];
+const reps = {};
+for (const { json } of $input.all()) {
+  const r = {}; for (const k of Object.keys(json)) r[key(k)] = json[k];
+  const recv = parse(pick(r, RECEIVED));
+  const who = String(r.name || r.nom || r.email || r.courriel || r.phone || r.telephone || (&#x27;row &#x27; + (r.rownumber || &#x27;?&#x27;))).replace(/\s+/g, &#x27; &#x27;).trim();
+  if (recv == null) { if (pick(r, RECEIVED) != null) bad.push(who); continue; }
+  if (recv &lt; from || recv &gt; now + 3600000) continue;                     // outside the period
+  const rep = String(pick(r, REP) || &#x27;(none)&#x27;).trim();
+  const st = reps[rep] || (reps[rep] = { n: 0, mins: [], waiting: 0 });
+  st.n++;
+  const rawReply = pick(r, REPLIED);
+  const rep1 = parse(rawReply);
+  if (rawReply != null &amp;&amp; rep1 == null) { bad.push(who); continue; }
+  if (rep1 == null) { waiting.push({ who, rep, min: Math.floor((now - recv) / 60000) }); st.waiting++; continue; }
+  if (rep1 &lt; recv - 60000) { bad.push(who); continue; }                 // reply before the lead: typo
+  const min = Math.max(0, Math.round((rep1 - recv) / 60000));
+  answered.push({ who, rep, min }); st.mins.push(min);
+}
+
+const mins = answered.map((x) =&gt; x.min);
+const total = answered.length + waiting.length;
+const within = TARGETS.map((t) =&gt; ({ t, n: mins.filter((x) =&gt; x &lt;= t).length }));
+const slow = [...answered].sort((a, b) =&gt; b.min - a.min).slice(0, SLOWEST);
+waiting.sort((a, b) =&gt; b.min - a.min);
+const repRows = Object.keys(reps).sort().map((k) =&gt; {
+  const s = reps[k];
+  return `&lt;tr&gt;&lt;td&gt;${esc(k)}&lt;/td&gt;&lt;td style=&quot;text-align:right&quot;&gt;${s.n}&lt;/td&gt;&lt;td style=&quot;text-align:right&quot;&gt;${human(quant(s.mins, 0.5))}&lt;/td&gt;&lt;td style=&quot;text-align:right&quot;&gt;${pct(s.mins.filter((x) =&gt; x &lt;= TARGETS[0]).length, s.n)}%&lt;/td&gt;&lt;td style=&quot;text-align:right&quot;&gt;${s.waiting}&lt;/td&gt;&lt;/tr&gt;`;
+}).join(&#x27;&#x27;);
+const html = `&lt;p&gt;${total} lead(s) in the last ${DAYS} days. ${answered.length} answered, ${waiting.length} still waiting.&lt;/p&gt;` +
+  `&lt;ul&gt;&lt;li&gt;Median first reply: &lt;b&gt;${human(quant(mins, 0.5))}&lt;/b&gt;&lt;/li&gt;&lt;li&gt;9 leads out of 10 answered within: ${human(quant(mins, 0.9))}&lt;/li&gt;` +
+  within.map((w) =&gt; `&lt;li&gt;Answered within ${human(w.t)}: ${pct(w.n, total)}% of all leads&lt;/li&gt;`).join(&#x27;&#x27;) + &#x27;&lt;/ul&gt;&#x27; +
+  (repRows ? `&lt;table border=&quot;1&quot; cellpadding=&quot;6&quot; style=&quot;border-collapse:collapse&quot;&gt;&lt;tr&gt;&lt;th&gt;Assigned to&lt;/th&gt;&lt;th&gt;Leads&lt;/th&gt;&lt;th&gt;Median&lt;/th&gt;&lt;th&gt;&amp;le; ${TARGETS[0]} min&lt;/th&gt;&lt;th&gt;Waiting&lt;/th&gt;&lt;/tr&gt;${repRows}&lt;/table&gt;` : &#x27;&#x27;) +
+  (slow.length ? `&lt;p&gt;Slowest replies: ${slow.map((x) =&gt; `${esc(x.who)} (${human(x.min)})`).join(&#x27;, &#x27;)}&lt;/p&gt;` : &#x27;&#x27;) +
+  (waiting.length ? `&lt;p&gt;Still waiting: ${waiting.slice(0, 20).map((x) =&gt; `${esc(x.who)} (${human(x.min)})`).join(&#x27;, &#x27;)}${waiting.length &gt; 20 ? &#x27;...&#x27; : &#x27;&#x27;}&lt;/p&gt;` : &#x27;&#x27;) +
+  (bad.length ? `&lt;p&gt;${bad.length} row(s) with an unreadable date or a reply before the lead: ${bad.slice(0, 10).map(esc).join(&#x27;, &#x27;)}&lt;/p&gt;` : &#x27;&#x27;);
+
+return [{ json: { leads: total, answered: answered.length, waiting: waiting.length, badRows: bad.length,
+  medianMinutes: quant(mins, 0.5), p90Minutes: quant(mins, 0.9),
+  within: Object.fromEntries(within.map((w) =&gt; [w.t + &#x27;min&#x27;, pct(w.n, total)])),
+  subject: `Speed to lead, last ${DAYS} days: median ${human(quant(mins, 0.5))}, ${waiting.length} waiting`, html } }];</code></pre>
+<h2>Comment le lire</h2><ul><li><strong>Médiane</strong> : la moitié des prospects répondus l'ont été plus vite que cela. Contrairement à une moyenne, un seul prospect répondu trois jours trop tard ne la fausse pas.</li><li><strong>9 sur 10</strong> : le délai battu par 90 % des prospects répondus. C'est ce chiffre qui montre vos mauvais jours.</li><li><strong>Répondu en 5 min / 1 h</strong> est calculé sur tous les prospects de la période, y compris ceux qui attendent encore. Un prospect sans réponse est la réponse la plus lente de toutes : il ne doit pas embellir le chiffre.</li><li><strong>Still waiting</strong> liste les prospects sans première réponse, du plus ancien au plus récent. À traiter en premier.</li><li>Les lignes avec une date illisible, impossible (31/02) ou une réponse saisie avant l'arrivée du prospect sont comptées à part et nommées, pas mélangées en silence.</li></ul>
+<p>Testé sous Node sur 11 vérifications : noms de colonnes français avec accents et anglais, ISO avec et sans fuseau, jj/mm/aaaa avec <code>:</code> ou <code>h</code>, numéros de série Sheets, médiane et valeur à 90 %, parts en 5 et 60 minutes, prospects en attente, prospects hors période, lignes invalides, tableau par personne et échappement HTML. Le code ci-dessus est le fichier testé. Le texte du rapport est en anglais : traduisez les phrases dans le code si besoin. Pas encore exécuté sur une instance n8n réelle.</p>
+<h2>Bon à savoir</h2><ul><li>Les délais sont en minutes réelles, nuits et week-ends compris. Un prospect arrivé à 22 h et rappelé à 8 h a attendu 10 heures, et c'est ce qu'il a ressenti. La vraie solution est une <a href="reponse-automatique-hors-horaires-prospects-n8n.html">réponse automatique hors horaires</a>, pas une autre formule.</li><li>Les dates sans fuseau sont lues dans <code>TIME_ZONE</code> (Europe/Paris). Deux dates de part et d'autre d'un changement d'heure peuvent avoir une heure d'écart.</li><li>Mettez <code>DAYS</code> à 30 pour un rapport mensuel, et <code>TARGETS</code> selon vos objectifs.</li></ul>
+<h2>À lire aussi</h2><ul><li>Volume et sources chaque semaine : <a href="rapport-hebdomadaire-prospects-email-n8n.html">rapport hebdomadaire des prospects par e-mail</a>.</li><li>Prospects bloqués à une étape : <a href="recap-prospects-oublies-google-sheets-n8n.html">récap quotidien des prospects oubliés</a>.</li><li>Répartir les prospects équitablement : <a href="attribution-prospects-tour-a-tour-commerciaux-n8n.html">attribution tour à tour aux commerciaux</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
