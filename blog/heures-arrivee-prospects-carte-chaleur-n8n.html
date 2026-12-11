@@ -1,0 +1,101 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>À quelle heure arrivent vos prospects ? Carte de chaleur jour x heure depuis Google Sheets (n8n)</title><meta name="description" content="Un e-mail n8n mensuel montre vos prospects par jour et par heure, les 3 créneaux les plus chargés et la part reçue hors horaires. Organisez accueil et réponses automatiques sur des faits. Testé, gratuit."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/heures-arrivee-prospects-carte-chaleur-n8n.html">
+<meta property="og:title" content="À quelle heure arrivent vos prospects ? Carte de chaleur jour x heure depuis Google Sheets (n8n)"><meta property="og:description" content="Un e-mail n8n mensuel montre vos prospects par jour et par heure, les 3 créneaux les plus chargés et la part reçue hors horaires. Organisez accueil et réponses automatiques sur des faits. Testé, gratuit."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"\u00c0 quelle heure arrivent vos prospects ? Carte de chaleur jour x heure depuis Google Sheets (n8n)","datePublished":"2026-12-01","inLanguage":"fr","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>À quelle heure arrivent vos prospects ? Carte de chaleur jour x heure depuis Google Sheets (n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>La plupart des petites entreprises devinent à quel moment arrivent leurs demandes. La feuille, elle, le sait. Ce guide vous envoie chaque mois un e-mail avec une carte de chaleur jour par heure de vos prospects des 90 derniers jours, les trois heures les plus chargées et le nombre de demandes reçues pendant que vous étiez fermé. Vous saurez quand quelqu'un doit surveiller le téléphone, quand votre <a href="reponse-automatique-hors-horaires-prospects-n8n.html">réponse automatique hors horaires</a> compte le plus, et quand programmer les relances. Un seul nœud Code testé, aucun outil payant, aucune donnée de prospect dans l'e-mail.</p>
+<h2>Ce que la feuille doit contenir</h2><p>Une colonne de date par prospect : <code>Reçu le</code> (ou <code>Date demande</code>, <code>date</code>, <code>timestamp</code>, <code>receivedAt</code>, ou la colonne <code>Horodateur</code> de Google Forms ; majuscules, espaces et accents sans importance). Les dates peuvent être au format <code>10/12/2026 14:05</code>, ISO (avec ou sans fuseau) ou des dates Sheets normales.</p>
+<h2>Le workflow</h2><ol><li><strong>Schedule Trigger</strong>, une fois par mois (ou chaque lundi).</li><li><strong>Google Sheets</strong>, <em>Get Row(s)</em> sur l'onglet des prospects. Activez <em>Always Output Data</em> pour qu'une feuille vide produise quand même un rapport.</li><li>Nœud <strong>Code</strong>, mode <em>Run Once for All Items</em>, avec le code ci-dessous.</li><li><strong>Gmail</strong> ou <strong>Send Email</strong> vers vous-même : Objet <code>{{ $json.subject }}</code>, Email Type <em>HTML</em>, Message <code>{{ $json.html }}</code>.</li></ol>
+<p>Réglez les paramètres en haut : votre <code>TIME_ZONE</code>, les jours d'ouverture (<code>0</code> = dimanche) et les heures, et <code>BLOCK</code>, le nombre d'heures par colonne (2 garde le tableau lisible sur téléphone ; 1 pour le détail complet).</p>
+<pre><code>// When do my leads arrive? Weekday x hour heatmap email from the leads sheet.
+// Mode: Run Once for All Items. Input: every row of the leads sheet. Run it once a month.
+const TIME_ZONE = &#x27;Europe/Paris&#x27;;  // time zone of dates typed without zone
+const DAYS = 90;                   // leads of the last 90 days are counted
+const BLOCK = 2;                   // hours per column (1, 2, 3, 4 or 6)
+const OPEN_DAYS = [1, 2, 3, 4, 5]; // 0 = Sunday ... 6 = Saturday
+const OPEN_FROM = 9, OPEN_TO = 18; // opening hours, local time
+const RECEIVED = [&#x27;receivedat&#x27;, &#x27;createdat&#x27;, &#x27;date&#x27;, &#x27;timestamp&#x27;, &#x27;submittedat&#x27;, &#x27;recule&#x27;, &#x27;datedemande&#x27;, &#x27;horodateur&#x27;];
+
+const key = (s) =&gt; String(s).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase().replace(/[^a-z0-9]/g, &#x27;&#x27;);
+const fmt = new Intl.DateTimeFormat(&#x27;en-CA&#x27;, { timeZone: TIME_ZONE, hourCycle: &#x27;h23&#x27;, year: &#x27;numeric&#x27;, month: &#x27;2-digit&#x27;, day: &#x27;2-digit&#x27;, hour: &#x27;2-digit&#x27;, minute: &#x27;2-digit&#x27;, second: &#x27;2-digit&#x27; });
+const local = (ms) =&gt; { const p = {}; for (const x of fmt.formatToParts(new Date(ms))) p[x.type] = x.value; return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+
+// All times become &quot;local wall clock read as UTC&quot; so they can be subtracted.
+function parse(v) {
+  if (v == null || v === &#x27;&#x27;) return null;
+  const s = String(v).trim();
+  if (typeof v === &#x27;number&#x27; || /^\d{5}(\.\d+)?$/.test(s)) {           // Google Sheets serial
+    const n = Number(v); return n &gt; 20000 &amp;&amp; n &lt; 80000 ? Math.round((n - 25569) * 86400000) : null;
+  }
+  let m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})(?:[ T,]+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?$/);
+  if (m) {                                                              // dd/mm/yyyy [hh:mm[:ss]]
+    const t = Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    const d = new Date(t);
+    return d.getUTCDate() === +m[1] &amp;&amp; d.getUTCMonth() === +m[2] - 1 &amp;&amp; +(m[4] || 0) &lt; 24 ? t : null;
+  }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?(Z|[+-]\d{2}:?\d{2})?$/);
+  if (!m) return null;
+  if (m[7]) { const t = Date.parse(s.replace(&#x27; &#x27;, &#x27;T&#x27;)); return isNaN(t) ? null : local(t); }
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  const d = new Date(t);
+  return d.getUTCDate() === +m[3] &amp;&amp; d.getUTCMonth() === +m[2] - 1 ? t : null;
+}
+const pick = (row, names) =&gt; { for (const n of names) if (row[n] != null &amp;&amp; String(row[n]).trim() !== &#x27;&#x27;) return row[n]; return null; };
+const NAMES = [&#x27;Mon&#x27;, &#x27;Tue&#x27;, &#x27;Wed&#x27;, &#x27;Thu&#x27;, &#x27;Fri&#x27;, &#x27;Sat&#x27;, &#x27;Sun&#x27;];       // rows Monday first
+const esc = (s) =&gt; String(s).replace(/[&amp;&lt;&gt;&quot;]/g, (c) =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27; })[c]);
+const pad = (h) =&gt; String(h).padStart(2, &#x27;0&#x27;);
+const cols = Math.ceil(24 / BLOCK);
+const grid = NAMES.map(() =&gt; new Array(cols).fill(0));
+const perHour = NAMES.map(() =&gt; new Array(24).fill(0));
+const now = local(Date.now());
+const from = now - DAYS * 86400000;
+let bad = 0, old = 0, total = 0, outside = 0;
+for (const { json } of $input.all()) {
+  const r = {}; for (const k of Object.keys(json)) r[key(k)] = json[k];
+  const raw = pick(r, RECEIVED);
+  const t = parse(raw);
+  if (t == null) { if (raw != null) bad++; continue; }
+  if (t &gt; now + 3600000) { bad++; continue; }                          // future date: typo
+  if (t &lt; from) { old++; continue; }
+  const d = new Date(t), wd = d.getUTCDay(), h = d.getUTCHours(), row = (wd + 6) % 7;
+  grid[row][Math.floor(h / BLOCK)]++; perHour[row][h]++; total++;
+  if (!OPEN_DAYS.includes(wd) || h &lt; OPEN_FROM || h &gt;= OPEN_TO) outside++;
+}
+const max = Math.max(1, ...grid.flat());
+const cell = (n) =&gt; {
+  const a = n ? 0.12 + 0.88 * (n / max) : 0;                            // darker = more leads
+  return `&lt;td style=&quot;text-align:center;padding:4px 6px;border:1px solid #ddd;background:rgba(37,99,235,${a.toFixed(2)});color:${a &gt; 0.55 ? &#x27;#fff&#x27; : &#x27;#222&#x27;}&quot;&gt;${n || &#x27;&#x27;}&lt;/td&gt;`;
+};
+const head = Array.from({ length: cols }, (_, c) =&gt; `&lt;th style=&quot;padding:4px 6px;font-weight:normal;color:#555&quot;&gt;${pad(c * BLOCK)}h&lt;/th&gt;`).join(&#x27;&#x27;);
+const rows = grid.map((g, i) =&gt; `&lt;tr&gt;&lt;th style=&quot;padding:4px 6px;text-align:left&quot;&gt;${NAMES[i]}&lt;/th&gt;${g.map(cell).join(&#x27;&#x27;)}&lt;td style=&quot;padding:4px 6px;color:#555&quot;&gt;${g.reduce((a, b) =&gt; a + b, 0)}&lt;/td&gt;&lt;/tr&gt;`).join(&#x27;&#x27;);
+const slots = [];
+perHour.forEach((hs, i) =&gt; hs.forEach((n, h) =&gt; { if (n) slots.push({ day: NAMES[i], hour: h, n }); }));
+slots.sort((a, b) =&gt; b.n - a.n || NAMES.indexOf(a.day) - NAMES.indexOf(b.day) || a.hour - b.hour);
+const top = slots.slice(0, 3).map((s) =&gt; `${s.day} ${pad(s.hour)}:00-${pad(s.hour + 1)}:00 (${s.n})`);
+const dayTotals = grid.map((g) =&gt; g.reduce((a, b) =&gt; a + b, 0));
+const busiestDay = total ? NAMES[dayTotals.indexOf(Math.max(...dayTotals))] : null;
+const outsidePct = total ? Math.round((100 * outside) / total) : 0;
+const few = total &lt; 30 ? &#x27; Fewer than 30 leads: treat the pattern as a first hint, not a rule.&#x27; : &#x27;&#x27;;
+const subject = `When your leads arrive: ${total} leads in ${DAYS} days`;
+const summary = total
+  ? `Busiest day: ${busiestDay}. Busiest hours: ${top.join(&#x27;, &#x27;)}. Outside opening hours: ${outside} of ${total} (${outsidePct}%).${few}`
+  : `No lead with a readable date in the last ${DAYS} days.`;
+const html = `&lt;p&gt;${esc(summary)}&lt;/p&gt;&lt;table style=&quot;border-collapse:collapse;font:13px Arial,sans-serif&quot;&gt;&lt;tr&gt;&lt;th&gt;&lt;/th&gt;${head}&lt;th style=&quot;padding:4px 6px;color:#555&quot;&gt;Total&lt;/th&gt;&lt;/tr&gt;${rows}&lt;/table&gt;` +
+  `&lt;p style=&quot;color:#555;font:12px Arial,sans-serif&quot;&gt;Local time ${esc(TIME_ZONE)}. Columns of ${BLOCK} h. Opening hours used: ${OPEN_FROM}:00-${OPEN_TO}:00. Unreadable or future dates: ${bad}. Older than ${DAYS} days: ${old}.&lt;/p&gt;`;
+return [{ json: { subject, html, text: summary, total, outside, outsidePct, busiestDay, topSlots: top, unreadableRows: bad, olderRows: old } }];</code></pre>
+<h2>Ce que montre l'e-mail</h2><ul><li>Un tableau avec une ligne par jour de la semaine et une colonne par tranche horaire. Plus la case est foncée, plus il y a de prospects ; la dernière colonne donne le total du jour.</li><li>Le jour le plus chargé et les trois créneaux d'une heure les plus chargés, par exemple <code>Tue 10:00-11:00 (5)</code>.</li><li>Le nombre de prospects arrivés hors horaires d'ouverture et leur part. À 30 % ou plus, une réponse automatique immédiate et une liste d'appels du matin sont vite rentables.</li><li>Les lignes avec une date illisible ou future, pour corriger les fautes de frappe.</li></ul>
+<p>Sous 30 prospects, l'e-mail le signale : avec peu de données, une tendance paraît plus forte qu'elle ne l'est. Les libellés sont en anglais (Mon, Tue…) : traduisez le tableau <code>NAMES</code> et les phrases dans le code si besoin.</p>
+<p>Testé sous Node sur 10 vérifications : comptage par jour et par heure, part hors horaires, jour et créneaux les plus chargés, en-têtes français et Google Forms avec jj/mm/aaaa et secondes, numéros de série Sheets, ISO avec fuseau converti en heure locale, dates anciennes, futures et illisibles, feuille vide, avertissement petit échantillon, et aucun texte de prospect dans le HTML. Le code ci-dessus est le fichier testé. Pas encore exécuté sur une instance n8n réelle.</p>
+<h2>Comment utiliser le résultat</h2><ul><li><strong>Organisation :</strong> placez la personne la plus réactive sur les deux tranches les plus chargées ; c'est là que répondre en quelques minutes compte le plus. Mesurez-le avec le <a href="delai-reponse-prospects-rapport-google-sheets-n8n.html">rapport de délai de réponse</a>.</li><li><strong>Plusieurs commerciaux :</strong> partagez les créneaux chargés avec la <a href="repartition-prospects-tour-de-role-n8n.html">répartition à tour de rôle</a>.</li><li><strong>Relances :</strong> quelqu'un qui écrit le dimanche soir lit souvent le dimanche soir ; voyez les <a href="relances-heure-locale-prospect-n8n.html">relances à l'heure locale du prospect</a>.</li><li>L'heure comptée est celle de l'écriture de la ligne. Si les prospects viennent d'un e-mail analysé ou d'un import différé, elle peut être plus tardive que l'envoi réel du formulaire.</li></ul>
+<h2>À lire aussi</h2><ul><li>Comptes hebdomadaires par statut : <a href="rapport-hebdomadaire-prospects-email-n8n.html">rapport hebdomadaire des prospects</a>.</li><li>Quelles sources gagnent : <a href="rapport-prospects-gagnes-perdus-source-motifs-n8n.html">rapport gagnés/perdus par source</a>.</li><li>Alerte quand les prospects s'arrêtent : <a href="alerte-formulaire-contact-plus-de-prospects-n8n.html">contrôle de silence du formulaire</a>.</li></ul><h2>À lire aussi</h2><ul><li><a href="relance-automatique-prospects-immobilier.html">Relance automatique des prospects immobiliers avec n8n</a></li><li><a href="alerte-nouveaux-biens-acheteurs-n8n.html">Alerte nouveaux biens : prévenir automatiquement les acheteurs correspondants</a></li><li><a href="relance-prospects-cabinet-dentaire-clinique.html">Cabinet dentaire ou clinique : répondre automatiquement aux demandes de rendez-vous</a></li></ul>
+<div class="box"><strong>Gagnez du temps :</strong> le pack Lead2Min « Suivi IA des prospects » contient ces workflows n8n prêts à importer (réponse IA FR/EN, score, Google Sheets, alerte prospect chaud, relances 24 h / 72 h) et un guide pas à pas. Paiement unique de 29 $.<br><br><a class="cta" href="../index.html#buy">Voir le pack</a></div></article>
+<footer><a href="index.html">Tous les articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
