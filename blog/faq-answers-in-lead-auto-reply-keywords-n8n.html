@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Answer common questions in your lead auto-reply with keyword FAQ matching, no AI (n8n)</title><meta name="description" content="Add one or two pre-written answers (price, hours, area, timing) to your n8n lead auto-reply, chosen by keywords in the message. EN/FR, no AI, tested Code node, free."><link rel="canonical" href="https://iamviltumite.github.io/lead2min/blog/faq-answers-in-lead-auto-reply-keywords-n8n.html">
+<meta property="og:title" content="Answer common questions in your lead auto-reply with keyword FAQ matching, no AI (n8n)"><meta property="og:description" content="Add one or two pre-written answers (price, hours, area, timing) to your n8n lead auto-reply, chosen by keywords in the message. EN/FR, no AI, tested Code node, free."><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Answer common questions in your lead auto-reply with keyword FAQ matching, no AI (n8n)","datePublished":"2026-12-01","inLanguage":"en","author":{"@type":"Organization","name":"Lead2Min"}}</script>
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eceef1;--mute:#a3a9b4;--line:#2b2f36;--bg:#121417;--acc:#3fbf8f;--card:#1a1d21}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}header{padding:20px 0;border-bottom:1px solid var(--line)}
+header a{color:var(--ink);text-decoration:none;font-weight:800}header b{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:32px 0 8px}h2{margin:32px 0 8px;font-size:22px}
+.meta{color:var(--mute);font-size:14px}a{color:var(--acc)}code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.9em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:28px 0}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+footer{margin:48px 0 32px;color:var(--mute);font-size:14px}li{margin:4px 0}</style></head><body><div class="wrap"><header><a href="../index.html">Lead<b>2</b>Min</a></header>
+<article><h1>Answer common questions in your lead auto-reply with keyword FAQ matching, no AI (n8n)</h1><p class="meta">2026-12-01 · Lead2Min</p><p>Many contact-form messages ask the same things: how much, when can you come, do you work in my town, are you open on Saturday. An auto-reply that only says "thanks, we will call you" leaves the lead waiting for an answer you could have given in the first minute. This guide adds one or two short, pre-written answers to your n8n auto-reply, chosen by keywords found in the message. No AI, no API key, nothing invented: the reply only contains sentences you wrote.</p>
+<h2>How it works</h2><ul><li>You write a short FAQ in the Code node: an id, a list of keywords (EN and FR), and one answer in each language.</li><li>The node reads the message field (<code>message</code>, <code>comments</code>, <code>question</code>, <code>demande</code>, <code>Votre message</code>...; case, spaces and accents in the column name do not matter).</li><li>Keywords match the <em>start</em> of a word, without accents: <code>tarif</code> matches "Tarifs", <code>pay</code> does not match "repay". Multi-word keywords like <code>how much</code> work too.</li><li>The FAQ entries with the most keyword hits win, at most <code>MAX_ANSWERS</code> (2 by default) so the email stays short.</li><li>The language comes from a <code>lang</code> field if there is one, otherwise from common words in the message, otherwise <code>DEFAULT_LANG</code>.</li></ul>
+<h2>The workflow</h2><ol><li>Your form trigger (Webhook, Tally, Typeform...) and any cleaning steps you already have.</li><li><strong>Code</strong> node, mode <em>Run Once for All Items</em>, with the code below. Replace the example answers with your real prices, hours and area.</li><li>Your <strong>Gmail</strong> or <strong>Send Email</strong> node, Email Type <em>HTML</em>. Put <code>{{ $json.faqHtml }}</code> under your usual thank-you paragraph. It is empty when nothing matched, so the email still reads well.</li><li>Optional: an <strong>IF</strong> on <code>{{ $json.faqUnanswered }}</code> to send yourself an alert when the lead asked a question (there is a "?") that no FAQ entry covers. Those are the questions to answer by hand first, and the next FAQ entries to write.</li></ol>
+<pre><code>// n8n Code node, mode &quot;Run Once for All Items&quot;.
+// Adds up to MAX_ANSWERS short FAQ answers to each lead, picked by keywords in the message. No AI.
+// Edit FAQ: words are word starts (stems), lowercase, without accents. Answers stay short and true.
+const FAQ = [
+  { id: &#x27;price&#x27;, words: [&#x27;price&#x27;, &#x27;cost&#x27;, &#x27;how much&#x27;, &#x27;quote&#x27;, &#x27;rate&#x27;, &#x27;prix&#x27;, &#x27;tarif&#x27;, &#x27;combien&#x27;, &#x27;cout&#x27;, &#x27;devis&#x27;],
+    en: &#x27;Prices: every job is quoted for free after a short call. Most jobs start from 90 EUR.&#x27;,
+    fr: &#x27;Tarifs : chaque intervention fait l\&#x27;objet d\&#x27;un devis gratuit après un court appel. La plupart commencent à 90 EUR.&#x27; },
+  { id: &#x27;hours&#x27;, words: [&#x27;open&#x27;, &#x27;hours&#x27;, &#x27;opening&#x27;, &#x27;weekend&#x27;, &#x27;saturday&#x27;, &#x27;sunday&#x27;, &#x27;horaire&#x27;, &#x27;ouvert&#x27;, &#x27;samedi&#x27;, &#x27;dimanche&#x27;],
+    en: &#x27;Hours: Monday to Friday 8:00-18:00, Saturday 9:00-12:00.&#x27;,
+    fr: &#x27;Horaires : du lundi au vendredi 8h-18h, le samedi 9h-12h.&#x27; },
+  { id: &#x27;area&#x27;, words: [&#x27;area&#x27;, &#x27;travel&#x27;, &#x27;come to&#x27;, &#x27;far&#x27;, &#x27;zone&#x27;, &#x27;secteur&#x27;, &#x27;deplac&#x27;, &#x27;venez&#x27;, &#x27;intervenez&#x27;],
+    en: &#x27;Area: we work within 30 km of Lyon. Further away, ask us and we will tell you honestly.&#x27;,
+    fr: &#x27;Zone : nous intervenons à 30 km autour de Lyon. Au-delà, demandez-nous, nous vous répondrons franchement.&#x27; },
+  { id: &#x27;delay&#x27;, words: [&#x27;when&#x27;, &#x27;soon&#x27;, &#x27;urgent&#x27;, &#x27;asap&#x27;, &#x27;delay&#x27;, &#x27;available&#x27;, &#x27;quand&#x27;, &#x27;rapide&#x27;, &#x27;delai&#x27;, &#x27;dispo&#x27;],
+    en: &#x27;Timing: we usually visit within 3 working days; urgent cases are called back the same day.&#x27;,
+    fr: &#x27;Délais : nous passons en général sous 3 jours ouvrés ; les urgences sont rappelées le jour même.&#x27; },
+  { id: &#x27;payment&#x27;, words: [&#x27;pay&#x27;, &#x27;card&#x27;, &#x27;cash&#x27;, &#x27;transfer&#x27;, &#x27;payer&#x27;, &#x27;paiement&#x27;, &#x27;carte&#x27;, &#x27;especes&#x27;, &#x27;virement&#x27;, &#x27;cheque&#x27;],
+    en: &#x27;Payment: card, bank transfer or cheque, after the job is done.&#x27;,
+    fr: &#x27;Paiement : carte, virement ou chèque, une fois le travail terminé.&#x27; },
+];
+const MAX_ANSWERS = 2;     // more answers = a longer email that nobody reads
+const DEFAULT_LANG = &#x27;fr&#x27;; // used when the message gives no clue
+
+const norm = (s) =&gt; String(s ?? &#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).toLowerCase()
+  .replace(/[’&#x27;]/g, &#x27; &#x27;).replace(/[^a-z0-9]+/g, &#x27; &#x27;).trim();
+const pick = (o, keys) =&gt; {
+  for (const [k, v] of Object.entries(o || {})) if (keys.includes(norm(k).replace(/ /g, &#x27;&#x27;)) &amp;&amp; String(v ?? &#x27;&#x27;).trim()) return String(v);
+  return &#x27;&#x27;;
+};
+const esc = (s) =&gt; String(s).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, (c) =&gt; ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[c]));
+const FR_HINT = new Set([&#x27;je&#x27;, &#x27;vous&#x27;, &#x27;est&#x27;, &#x27;pour&#x27;, &#x27;une&#x27;, &#x27;des&#x27;, &#x27;les&#x27;, &#x27;bonjour&#x27;, &#x27;merci&#x27;, &#x27;quel&#x27;, &#x27;quelle&#x27;, &#x27;votre&#x27;, &#x27;avez&#x27;, &#x27;pouvez&#x27;, &#x27;combien&#x27;]);
+const EN_HINT = new Set([&#x27;i&#x27;, &#x27;you&#x27;, &#x27;is&#x27;, &#x27;for&#x27;, &#x27;the&#x27;, &#x27;hello&#x27;, &#x27;hi&#x27;, &#x27;thanks&#x27;, &#x27;what&#x27;, &#x27;your&#x27;, &#x27;have&#x27;, &#x27;can&#x27;, &#x27;how&#x27;, &#x27;do&#x27;]);
+
+return $input.all().map(({ json }) =&gt; {
+  const message = pick(json, [&#x27;message&#x27;, &#x27;msg&#x27;, &#x27;comments&#x27;, &#x27;comment&#x27;, &#x27;question&#x27;, &#x27;details&#x27;, &#x27;votremessage&#x27;, &#x27;demande&#x27;, &#x27;commentaire&#x27;]);
+  const text = &#x27; &#x27; + norm(message) + &#x27; &#x27;;
+  const tokens = text.trim() ? text.trim().split(&#x27; &#x27;) : [];
+  let lang = norm(pick(json, [&#x27;lang&#x27;, &#x27;language&#x27;, &#x27;langue&#x27;])).slice(0, 2);
+  if (lang !== &#x27;fr&#x27; &amp;&amp; lang !== &#x27;en&#x27;) {
+    const fr = tokens.filter((t) =&gt; FR_HINT.has(t)).length, en = tokens.filter((t) =&gt; EN_HINT.has(t)).length;
+    lang = fr &gt; en ? &#x27;fr&#x27; : en &gt; fr ? &#x27;en&#x27; : DEFAULT_LANG;
+  }
+  const hits = [];
+  FAQ.forEach((f, order) =&gt; {
+    let score = 0;
+    for (const w of f.words) {
+      const stem = norm(w);
+      if (stem &amp;&amp; text.includes(&#x27; &#x27; + stem)) score++; // word start: &quot;tarifs&quot; matches &quot;tarif&quot;, &quot;pay&quot; does not match &quot;repay&quot;
+    }
+    if (score) hits.push({ f, score, order });
+  });
+  hits.sort((a, b) =&gt; b.score - a.score || a.order - b.order);
+  const chosen = hits.slice(0, MAX_ANSWERS).map((h) =&gt; h.f);
+  const answers = chosen.map((f) =&gt; f[lang] || f.en);
+  return { json: {
+    ...json,
+    faqLang: lang,
+    faqIds: chosen.map((f) =&gt; f.id).join(&#x27;,&#x27;),
+    faqText: answers.join(&#x27;\n&#x27;),
+    faqHtml: answers.length ? &#x27;&lt;ul&gt;&#x27; + answers.map((a) =&gt; &#x27;&lt;li&gt;&#x27; + esc(a) + &#x27;&lt;/li&gt;&#x27;).join(&#x27;&#x27;) + &#x27;&lt;/ul&gt;&#x27; : &#x27;&#x27;,
+    faqUnanswered: /\?/.test(message) &amp;&amp; answers.length === 0, // a question we have no answer for: reply by hand
+  } };
+});</code></pre>
+<h2>Output fields</h2><ul><li><code>faqIds</code>: the chosen entries, e.g. <code>price,area</code>. Save it in your sheet to see which questions come up most.</li><li><code>faqHtml</code>: the answers as an HTML list, escaped. <code>faqText</code>: the same, one per line, for SMS or WhatsApp.</li><li><code>faqLang</code>: <code>en</code> or <code>fr</code>. <code>faqUnanswered</code>: true when the message has a question mark and no answer was found.</li></ul>
+<h2>Keep it honest</h2><p>Keyword matching is simple and sometimes wrong: "no rush, what is the price" will still pick the timing answer if you add "rush" as a keyword. That is why answers must be true for every client (a starting price, your normal hours), never a promise for this specific job, and why a person still replies to every lead. Do not put prices you cannot hold or "same-day" claims you cannot keep.</p>
+<p>Tested in Node on 11 checks: French and English messages, accents and plurals, a field name with a space and accent, multi-word keywords, the 2-answer cap and tie order, word-start matching ("repay" ignored), the unanswered-question flag, a forced <code>lang</code> field, empty messages, and several leads at once. The code above is the tested file. Not yet run on a live n8n instance.</p>
+<h2>Related</h2><ul><li>The base reply: <a href="contact-form-auto-reply-n8n.html">contact form auto-reply with n8n</a>.</li><li>Pick the right language first: <a href="reply-to-leads-in-their-language-n8n.html">reply to leads in their language</a>.</li><li>Outside opening hours: <a href="after-hours-lead-auto-reply-n8n.html">after-hours auto-reply</a>.</li></ul><h2>Related guides</h2><ul><li><a href="n8n-lead-follow-up-template.html">n8n lead follow-up template: reply to every lead in under 2 minutes</a></li><li><a href="real-estate-viewing-reminders-n8n.html">Automate real-estate viewing reminders with n8n and Google Sheets</a></li><li><a href="speed-to-lead-automation-free.html">Speed to lead: how to answer every enquiry in minutes without hiring</a></li></ul>
+<div class="box"><strong>Skip the build.</strong> The Lead2Min AI Lead Follow-up Pack is this exact setup as ready-to-import n8n workflows (instant AI reply FR/EN, lead score, Google Sheet log, hot-lead alert, 24 h / 72 h follow-ups) with a step-by-step guide. One-time $29.<br><br><a class="cta" href="../index.html#buy">See the pack</a></div></article>
+<footer><a href="index.html">All articles</a> · <a href="../index.html">Lead2Min</a></footer></div></body></html>
