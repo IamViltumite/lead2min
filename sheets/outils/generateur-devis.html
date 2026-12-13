@@ -1,0 +1,60 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Générateur de devis gratuit — Devis PDF en ligne (sans inscription)</title><meta name="description" content="Créez un devis professionnel en quelques minutes et enregistrez-le en PDF. Date de validité, TVA par ligne et totaux inclus.">
+<link rel="canonical" href="https://iamviltumite.github.io/lead2min/sheets/outils/generateur-devis.html"><link rel="alternate" hreflang="fr" href="https://iamviltumite.github.io/lead2min/sheets/outils/generateur-devis.html"><link rel="alternate" hreflang="en" href="https://iamviltumite.github.io/lead2min/sheets/tools/quote-generator.html">
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--acc2:#e9f5ef}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px}header{display:flex;justify-content:space-between;align-items:center;padding:18px 0;flex-wrap:wrap;gap:8px}
+.logo{font-weight:800;color:var(--ink);text-decoration:none}.logo b{color:var(--acc)}nav a{margin-left:14px;color:var(--mute);font-size:14px}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.15;letter-spacing:-.02em;margin:28px 0 10px}.sub{color:var(--mute);max-width:700px}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin:20px 0}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}input,textarea,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+textarea{min-height:70px}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mute)}
+td input{min-width:60px}.num{text-align:right}.btn{display:inline-block;background:var(--acc);color:#fff;border:0;text-decoration:none;padding:11px 16px;border-radius:10px;font-weight:700;cursor:pointer;margin:6px 8px 6px 0;font:inherit;font-weight:700}
+.btn.alt{background:#fff;color:var(--ink);border:1px solid var(--line)}.x{background:none;border:0;color:#b00;cursor:pointer;font-size:18px}
+.tot{margin-left:auto;max-width:320px}.tot div{display:flex;justify-content:space-between;padding:4px 0}.tot .big{font-weight:800;font-size:20px;border-top:2px solid var(--ink)}
+.res{font-size:22px;font-weight:800}.cta{background:var(--acc2);border:1px solid #bfe3d1;border-radius:14px;padding:18px;margin:26px 0}
+h2{font-size:22px;margin:34px 0 8px}footer{border-top:1px solid var(--line);margin-top:40px;padding:20px 0;color:var(--mute);font-size:14px}
+#doc{background:#fff;border:1px solid var(--line);border-radius:6px;padding:36px;margin:20px 0}#doc h3{font-size:28px;margin:0 0 4px;letter-spacing:.04em}
+.dhead{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.pre{white-space:pre-line}
+@media print{body{background:#fff}.np{display:none!important}#doc{border:0;padding:0;margin:0}.wrap{max-width:none;padding:0}}</style><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Générateur de devis gratuit", "applicationCategory": "BusinessApplication", "operatingSystem": "Any", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "url": "https://iamviltumite.github.io/lead2min/sheets/outils/generateur-devis.html"}</script><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Quelle différence entre devis et facture ?", "acceptedAnswer": {"@type": "Answer", "text": "Le devis propose un prix avant la prestation ; la facture demande le paiement après. Une fois le devis accepté, reprenez les mêmes lignes dans le générateur de facture."}}, {"@type": "Question", "name": "C'est gratuit ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui, sans inscription ni filigrane."}}]}</script></head>
+<body><div class=wrap><header class=np><a class=logo href="../index.html">Business<b>Sheets</b></a><nav><a href="../outils/generateur-facture.html">Générateur de facture gratuit</a><a href="../outils/calcul-tva.html">Calculateur de TVA : HT ↔ TTC</a><a href="../tools/quote-generator.html">English</a></nav></header>
+<div class=np><h1>Générateur de devis gratuit</h1><p class=sub>Créez un devis professionnel en quelques minutes et enregistrez-le en PDF. Date de validité, TVA par ligne et totaux inclus.</p></div>
+
+<div class="box np"><div class="row">
+<div><label>Votre entreprise (nom, adresse, SIRET/ICE, e-mail)</label><textarea id=seller></textarea></div>
+<div><label>Client (nom, adresse)</label><textarea id=client></textarea></div></div>
+<div class="row"><div><label>Numéro</label><input id=no></div><div><label>Date</label><input id=dt type=date></div>
+<div><label>Valable jusqu'au</label><input id=due type=date></div><div><label>Symbole monétaire</label><input id=cur maxlength=4></div></div>
+<label>Notes / conditions de paiement</label><textarea id=notes></textarea></div>
+<div id=doc>
+<div class=dhead><div><h3>DEVIS</h3><div>Numéro: <b id=o_no></b></div><div>Date: <span id=o_dt></span></div><div>Valable jusqu'au: <span id=o_due></span></div></div>
+<div class=pre id=o_seller style="text-align:right"></div></div>
+<p class=pre id=o_client style="margin:26px 0"></p>
+<table><thead><tr><th>Désignation</th><th class=num>Qté</th><th class=num>Prix unitaire HT</th><th class=num>TVA %</th><th class=num>Montant HT</th><th class=np></th></tr></thead><tbody id=lines></tbody></table>
+<button class="btn alt np" id=add>+ Ajouter une ligne</button>
+<div class=tot><div><span>Total HT</span><span id=s></span></div><div><span>TVA</span><span id=tx></span></div><div class=big><span>Total TTC</span><span id=tt></span></div></div>
+<p class=pre id=o_notes style="margin-top:26px;font-size:14px"></p></div>
+<div class=np><button class=btn id=pr>Télécharger en PDF / Imprimer</button><button class="btn alt" id=rs>Effacer</button>
+<p style="font-size:13px;color:var(--mute)">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ». Vos données restent dans ce navigateur (enregistrées localement, jamais envoyées).</p></div>
+<script>const KIND="quote",LANG="fr",LBL={},DEF_CUR="€",DEF_TAX=20;
+const K='bs_'+KIND+'_'+LANG, L=LBL, $=s=>document.querySelector(s);
+const nf=v=>{const c=$('#cur').value;const s=(Math.round(v*100)/100).toLocaleString(LANG==='fr'?'fr-FR':'en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return LANG==='fr'?s+' '+c:c+s};
+const num=v=>parseFloat(String(v).replace(',','.'))||0;
+function row(d={d:'',q:1,p:0,t:DEF_TAX}){const tr=document.createElement('tr');tr.innerHTML=`<td><input class=d></td><td><input class="q num" inputmode=decimal></td><td><input class="p num" inputmode=decimal></td><td><input class="t num" inputmode=decimal></td><td class="a num"></td><td class=np><button class=x title="x">×</button></td>`;
+tr.querySelector('.d').value=d.d;tr.querySelector('.q').value=d.q;tr.querySelector('.p').value=d.p;tr.querySelector('.t').value=d.t;
+tr.querySelector('.x').onclick=()=>{tr.remove();calc()};$('#lines').appendChild(tr);}
+function calc(){let s=0,tx=0;const lines=[];document.querySelectorAll('#lines tr').forEach(tr=>{const q=num(tr.querySelector('.q').value),p=num(tr.querySelector('.p').value),t=num(tr.querySelector('.t').value);const a=q*p;s+=a;tx+=a*t/100;tr.querySelector('.a').textContent=nf(a);lines.push({d:tr.querySelector('.d').value,q:tr.querySelector('.q').value,p:tr.querySelector('.p').value,t:tr.querySelector('.t').value})});
+$('#s').textContent=nf(s);$('#tx').textContent=nf(tx);$('#tt').textContent=nf(s+tx);
+const f={};['seller','client','no','dt','due','cur','notes'].forEach(i=>f[i]=$('#'+i).value);f.lines=lines;try{localStorage.setItem(K,JSON.stringify(f))}catch(e){}
+const fd=v=>{if(!v)return'';const d=new Date(v+'T00:00:00');return isNaN(d)?v:d.toLocaleDateString(LANG==='fr'?'fr-FR':'en-US',{year:'numeric',month:'long',day:'numeric'})};
+['seller','client','no','dt','due','notes'].forEach(i=>{const o=$('#o_'+i);if(o)o.textContent=(i==='dt'||i==='due')?fd(f[i]):f[i]});}
+function load(){let f=null;try{f=JSON.parse(localStorage.getItem(K))}catch(e){}const today=new Date();const iso=d=>d.toISOString().slice(0,10);
+if(!f){f={seller:'',client:'',no:(KIND==='invoice'?(LANG==='fr'?'FAC':'INV'):(LANG==='fr'?'DEV':'Q'))+'-'+today.getFullYear()+'-001',dt:iso(today),due:iso(new Date(today.getTime()+30*864e5)),cur:DEF_CUR,notes:'',lines:[{d:'',q:1,p:0,t:DEF_TAX}]}}
+['seller','client','no','dt','due','cur','notes'].forEach(i=>$('#'+i).value=f[i]||'');$('#lines').innerHTML='';(f.lines.length?f.lines:[{d:'',q:1,p:0,t:DEF_TAX}]).forEach(row);calc();}
+document.addEventListener('input',calc);$('#add').onclick=()=>{row();calc()};$('#pr').onclick=()=>{calc();window.print()};
+$('#rs').onclick=()=>{try{localStorage.removeItem(K)}catch(e){}load()};load();
+</script>
+<div class="cta np"><p style="margin:0 0 8px">Besoin de suivre les factures payées, impayées ou en retard ? Téléchargez le <b>suivi de factures gratuit</b> pour Excel et Google Sheets, ou le pack PRO (CRM clients, budget, stock) à 12 $.</p><a class=btn href="../index.html">Voir les modèles</a></div>
+<section class=np><h2>FAQ</h2><h3>Quelle différence entre devis et facture ?</h3><p>Le devis propose un prix avant la prestation ; la facture demande le paiement après. Une fois le devis accepté, reprenez les mêmes lignes dans le générateur de facture.</p><h3>C'est gratuit ?</h3><p>Oui, sans inscription ni filigrane.</p></section>
+<footer class=np>Outils gratuits par BusinessSheets. Sans inscription. Calculs fournis tels quels — vérifiez les règles fiscales de votre pays.</footer></div></body></html>
