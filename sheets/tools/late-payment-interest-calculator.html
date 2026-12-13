@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Late Payment Interest Calculator UK — Statutory Interest + £40/£70/£100</title><meta name="description" content="Work out the statutory interest and fixed compensation you can claim on an overdue business invoice in the UK. Nothing is uploaded.">
+<link rel="canonical" href="https://iamviltumite.github.io/lead2min/sheets/tools/late-payment-interest-calculator.html">
+<style>:root{--ink:#14161a;--mute:#5b6270;--line:#e4e6eb;--bg:#fafaf8;--acc:#0b6e4f;--acc2:#e9f5ef}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px}header{display:flex;justify-content:space-between;align-items:center;padding:18px 0;flex-wrap:wrap;gap:8px}
+.logo{font-weight:800;color:var(--ink);text-decoration:none}.logo b{color:var(--acc)}nav a{margin-left:14px;color:var(--mute);font-size:14px}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.15;letter-spacing:-.02em;margin:28px 0 10px}.sub{color:var(--mute);max-width:700px}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin:20px 0}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}input,textarea,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+textarea{min-height:70px}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mute)}
+td input{min-width:60px}.num{text-align:right}.btn{display:inline-block;background:var(--acc);color:#fff;border:0;text-decoration:none;padding:11px 16px;border-radius:10px;font-weight:700;cursor:pointer;margin:6px 8px 6px 0;font:inherit;font-weight:700}
+.btn.alt{background:#fff;color:var(--ink);border:1px solid var(--line)}.x{background:none;border:0;color:#b00;cursor:pointer;font-size:18px}
+.tot{margin-left:auto;max-width:320px}.tot div{display:flex;justify-content:space-between;padding:4px 0}.tot .big{font-weight:800;font-size:20px;border-top:2px solid var(--ink)}
+.res{font-size:22px;font-weight:800}.cta{background:var(--acc2);border:1px solid #bfe3d1;border-radius:14px;padding:18px;margin:26px 0}
+h2{font-size:22px;margin:34px 0 8px}footer{border-top:1px solid var(--line);margin-top:40px;padding:20px 0;color:var(--mute);font-size:14px}
+#doc{background:#fff;border:1px solid var(--line);border-radius:6px;padding:36px;margin:20px 0}#doc h3{font-size:28px;margin:0 0 4px;letter-spacing:.04em}
+.dhead{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.pre{white-space:pre-line}
+@media print{body{background:#fff}.np{display:none!important}#doc{border:0;padding:0;margin:0}.wrap{max-width:none;padding:0}}</style><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Late payment interest calculator (UK, B2B)", "applicationCategory": "BusinessApplication", "operatingSystem": "Any", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "url": "https://iamviltumite.github.io/lead2min/sheets/tools/late-payment-interest-calculator.html"}</script><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the statutory interest rate?", "acceptedAnswer": {"@type": "Answer", "text": "8% plus the Bank of England base rate, for business-to-business debts. The base rate used is the one in force on 30 June (interest starting July to December) or 31 December (interest starting January to June). For interest starting in the second half of 2026 that is 8% + 3.75% = 11.75% a year. Sources: GOV.UK and the Late Payment of Commercial Debts (Rate of Interest) (No. 3) Order 2002."}}, {"@type": "Question", "name": "How is the interest calculated?", "acceptedAnswer": {"@type": "Answer", "text": "Debt × yearly rate × days late ÷ 365. It is simple interest, counted from the day after the due date. GOV.UK rounds the daily amount to the penny, so its result can differ slightly."}}, {"@type": "Question", "name": "How much fixed compensation can I add?", "acceptedAnswer": {"@type": "Answer", "text": "Once per late payment: £40 for debts up to £999.99, £70 from £1,000 to £9,999.99, £100 for £10,000 or more."}}, {"@type": "Question", "name": "When can't I use it?", "acceptedAnswer": {"@type": "Answer", "text": "You cannot claim statutory interest if your contract sets a different rate: enter that rate instead. This calculator is for business customers, not consumers. It is an estimate, not legal advice."}}]}</script></head>
+<body><div class=wrap><header class=np><a class=logo href="../index.html">Business<b>Sheets</b></a><nav><a href="../tools/invoice-generator.html">Free invoice generator</a><a href="../tools/quote-generator.html">Free quote &amp; estimate generator</a><a href="../tools/vat-calculator.html">VAT &amp; sales tax calculator</a><a href="../tools/margin-calculator.html">Margin &amp; markup calculator</a><a href="../tools/freelance-rate-calculator.html">Freelance hourly rate calculator</a><a href="../outils/calcul-penalites-retard.html">Français</a></nav></header>
+<div class=np><h1>Late payment interest calculator (UK, B2B)</h1><p class=sub>Work out the statutory interest and fixed compensation you can claim on an overdue business invoice in the UK. Nothing is uploaded.</p></div>
+<div class=box><div class=row><div><label for=amt>Invoice amount unpaid (£)</label><input id=amt inputmode=decimal value="1000"></div><div><label for=due>Payment due date</label><input id=due type=date value=""></div><div><label for=paid>Date paid (or today)</label><input id=paid type=date value=""></div><div><label for=cr>Contract rate % per year (empty = statutory)</label><input id=cr inputmode=decimal value=""></div></div><div class=row style='margin-top:16px'><div><label>Days late</label><div class=res id=r1>–</div></div><div><label>Interest</label><div class=res id=r2>–</div></div><div><label>Fixed compensation</label><div class=res id=r3>–</div></div><div><label>Total to claim</label><div class=res id=r4>–</div></div></div><p id=how class=sub></p><p id=warn style="color:#b00"></p></div>
+<script>const LANG="en",TX={"d": "days", "w": "The official rate for part of this period is not in our table, so the nearest known rate is used. Check it before sending a claim."};const num=v=>{let s=String(v).replace(/[\s  ]/g,'');if(LANG==='en')s=s.replace(/,(?=\d{3}(\D|$))/g,'');else if(s.includes(',')&&s.includes('.'))s=s.replace(/\./g,'');return parseFloat(s.replace(',','.'))||0};
+const $=s=>document.querySelector(s);const LOC=LANG==='fr'?'fr-FR':'en-GB';
+const f=v=>isFinite(v)?(Math.round(v*100)/100).toLocaleString(LOC,{minimumFractionDigits:2,maximumFractionDigits:2}):'–';
+
+const DAY=864e5,ut=s=>{const p=String(s).split('-').map(Number);return p.length===3?Date.UTC(p[0],p[1]-1,p[2]):NaN};
+const sem=ms=>{const d=new Date(ms);return d.getUTCFullYear()+(d.getUTCMonth()<6?'-1':'-2')};
+// One default rate per half-year, in % per year.
+const RATES=LANG==='en'?{'2023-2':13,'2024-1':13.25,'2024-2':13.25,'2025-1':12.75,'2025-2':12.25,'2026-1':11.75,'2026-2':11.75}
+:{'2024-2':14.25,'2025-1':13.15,'2025-2':12.15,'2026-1':12.15,'2026-2':12.4};
+const KEYS=Object.keys(RATES).sort();
+function rateOf(k){if(RATES[k]!==undefined)return{r:RATES[k],ok:true};return{r:k<KEYS[0]?RATES[KEYS[0]]:RATES[KEYS[KEYS.length-1]],ok:false}}
+function late(amount,due,paid,custom){const a=ut(due),b=ut(paid),days=Math.round((b-a)/DAY);
+if(!(amount>0)||!(days>0))return{days:0,interest:0,fixed:0,total:amount>0?amount:0,parts:[],known:true};
+const parts=[];let known=true;
+if(custom>0)parts.push({r:custom,d:days});
+else if(LANG==='en'){const x=rateOf(sem(a+DAY));known=x.ok;parts.push({r:x.r,d:days})}
+else for(let t=a+DAY;t<=b;t+=DAY){const x=rateOf(sem(t));if(!x.ok)known=false;const l=parts[parts.length-1];if(l&&l.r===x.r)l.d++;else parts.push({r:x.r,d:1})}
+const interest=Math.round(parts.reduce((s,p)=>s+amount*p.r/100*p.d/365,0)*100)/100;
+const fixed=LANG==='en'?(amount<1000?40:amount<10000?70:100):40;
+return{days,interest,fixed,total:amount+interest+fixed,parts,known}}
+
+function c(){const cu=num($('#cr').value),o=late(num($('#amt').value),$('#due').value,$('#paid').value,cu);const m=v=>LANG==='fr'?f(v)+' €':'£'+f(v);
+$('#r1').textContent=o.days;$('#r2').textContent=m(o.interest);$('#r3').textContent=m(o.fixed);$('#r4').textContent=m(o.total);
+$('#how').textContent=o.parts.map(p=>p.d+' '+TX.d+' × '+p.r.toLocaleString(LOC)+' %').join(' + ');
+$('#warn').textContent=!o.known?TX.w:(LANG==='fr'&&cu>0&&cu<8.25?TX.min:'');}
+const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('#paid').value=iso(new Date());$('#due').value=iso(new Date(Date.now()-45*DAY));
+document.addEventListener('input',c);c();
+</script>
+<div class="cta np"><p style="margin:0 0 8px">Need to track which invoices are paid, unpaid or overdue? Get the <b>free invoice tracker</b> for Excel & Google Sheets, or the PRO bundle (client CRM, budget, stock) for $12.</p><a class=btn href="../index.html">See the templates</a></div>
+<section class=np><h2>FAQ</h2><h3>What is the statutory interest rate?</h3><p>8% plus the Bank of England base rate, for business-to-business debts. The base rate used is the one in force on 30 June (interest starting July to December) or 31 December (interest starting January to June). For interest starting in the second half of 2026 that is 8% + 3.75% = 11.75% a year. Sources: GOV.UK and the Late Payment of Commercial Debts (Rate of Interest) (No. 3) Order 2002.</p><h3>How is the interest calculated?</h3><p>Debt × yearly rate × days late ÷ 365. It is simple interest, counted from the day after the due date. GOV.UK rounds the daily amount to the penny, so its result can differ slightly.</p><h3>How much fixed compensation can I add?</h3><p>Once per late payment: £40 for debts up to £999.99, £70 from £1,000 to £9,999.99, £100 for £10,000 or more.</p><h3>When can't I use it?</h3><p>You cannot claim statutory interest if your contract sets a different rate: enter that rate instead. This calculator is for business customers, not consumers. It is an estimate, not legal advice.</p></section>
+<footer class=np>Free tools by BusinessSheets. No sign-up. Calculations are provided as-is — check your local tax rules.</footer></div></body></html>
