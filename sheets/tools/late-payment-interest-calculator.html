@@ -30,6 +30,9 @@ const sem=ms=>{const d=new Date(ms);return d.getUTCFullYear()+(d.getUTCMonth()<6
 // One default rate per half-year, in % per year.
 const RATES=LANG==='en'?{'2023-2':13,'2024-1':13.25,'2024-2':13.25,'2025-1':12.75,'2025-2':12.25,'2026-1':11.75,'2026-2':11.75,'2027-1':12}
 :{'2024-2':14.25,'2025-1':13.15,'2025-2':12.15,'2026-1':12.15,'2026-2':12.4,'2027-1':12.9};
+// Lowest contract rate allowed in France, per half-year: 3 x legal interest rate.
+const MINR={'2024-2':14.76,'2025-1':11.13,'2025-2':8.28,'2026-1':7.86,'2026-2':8.25,'2027-1':9.99};
+function minOf(paid){const k=sem(ut(paid));return MINR[k]!==undefined?MINR[k]:k>'2027-1'?MINR['2027-1']:0}
 const KEYS=Object.keys(RATES).sort();
 function rateOf(k){if(RATES[k]!==undefined)return{r:RATES[k],ok:true};return{r:k<KEYS[0]?RATES[KEYS[0]]:RATES[KEYS[KEYS.length-1]],ok:false}}
 function late(amount,due,paid,custom){const a=ut(due),b=ut(paid),days=Math.round((b-a)/DAY);
@@ -42,10 +45,10 @@ const interest=Math.round(parts.reduce((s,p)=>s+amount*p.r/100*p.d/365,0)*100)/1
 const fixed=LANG==='en'?(amount<1000?40:amount<10000?70:100):40;
 return{days,interest,fixed,total:amount+interest+fixed,parts,known}}
 
-function c(){const cu=num($('#cr').value),o=late(num($('#amt').value),$('#due').value,$('#paid').value,cu);const m=v=>LANG==='fr'?f(v)+' €':'£'+f(v);
+function c(){const cu=num($('#cr').value),o=late(num($('#amt').value),$('#due').value,$('#paid').value,cu),mn=minOf($('#paid').value);const m=v=>LANG==='fr'?f(v)+' €':'£'+f(v);
 $('#r1').textContent=o.days;$('#r2').textContent=m(o.interest);$('#r3').textContent=m(o.fixed);$('#r4').textContent=m(o.total);
 $('#how').textContent=o.parts.map(p=>p.d+' '+TX.d+' × '+p.r.toLocaleString(LOC)+' %').join(' + ');
-$('#warn').textContent=!o.known?TX.w:(LANG==='fr'&&cu>0&&cu<8.25?TX.min:'');}
+$('#warn').textContent=!o.known?TX.w:(LANG==='fr'&&cu>0&&cu<mn?TX.min.replace('{m}',mn.toLocaleString(LOC)):'');}
 const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 $('#paid').value=iso(new Date());$('#due').value=iso(new Date(Date.now()-45*DAY));
 document.addEventListener('input',c);c();
